@@ -547,7 +547,7 @@ class BoardViewModel(
         val known =
             held
                 ?.let(games::withListClock)
-                ?.takeIf { preview == null || preview.moveNumber <= it.summary.moveNumber }
+                ?.takeIf { games.listAgrees(preview, it) }
         // A game in scoring opens straight into scoring, marks and all: a board that
         // showed the plain position first and switched to the marks a moment later reads as
         // a glitch. So the scoring state is part of what has to be at hand.
@@ -648,7 +648,7 @@ class BoardViewModel(
         val shown = s.detail ?: return
         if (rechecking || s.sending || shown.summary.isFinished || outbox.isOutgoing(gameId)) return
         val listed = games.listedAt.value[gameId.server]
-        val listAgrees = games.summary(gameId)?.let { it.moveNumber <= shown.summary.moveNumber } ?: false
+        val listAgrees = games.summary(gameId)?.let { games.listAgrees(it, shown) } ?: false
         val vouched = listOfNotNull(fetchedAt, listed?.takeIf { listAgrees }).maxOrNull()
         if (vouched != null && now() - vouched < RECHECK_AFTER) return
         rechecking = true

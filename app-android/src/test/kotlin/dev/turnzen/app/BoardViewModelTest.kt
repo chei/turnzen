@@ -624,6 +624,36 @@ class BoardViewModelTest : MainDispatcherTest() {
         }
 
     @Test
+    fun `a game counted after it was opened in scoring reopens on its count`() =
+        runTest(dispatcher) {
+            val fake = FakeTurnBasedGoServerClient(latencyMillis = 0)
+            val h = Harness(fake)
+            h.start(scoringGame)
+            advanceUntilIdle()
+            assertTrue(h.vm.state.value.isScoring)
+
+            // Both accept elsewhere (the website): the game ends with no move added, so the
+            // move count the list shows is the one the held scoring-phase record has.
+            fake.acceptScore(
+                scoringGame,
+                h.vm.state.value.detail!!
+                    .summary.moveToken,
+            )
+            h.games.refresh()
+            h.games.refreshFinished()
+            val reopened = BoardViewModel(scoringGame, h.session, h.games, h.outbox, onGameEnded = {}) {}
+            reopened.load()
+            advanceUntilIdle()
+
+            val s = reopened.state.value
+            assertTrue(assertNotNull(s.detail).summary.isFinished)
+            assertNotNull(s.detail?.finalScore)
+            assertFalse(s.isScoring)
+            assertTrue(s.showingFinalScore)
+            assertEquals(s.moveCount + 1, s.cursor)
+        }
+
+    @Test
     fun `a server score the device cannot reproduce gets no breakdown`() =
         runTest(dispatcher) {
             val fake = FakeTurnBasedGoServerClient(latencyMillis = 0)
