@@ -520,6 +520,12 @@ nothing follows it. Further back, a pass included, taps explore what-ifs as usua
 - **OGS** keeps the accepted `removed` marks in the finished game's data; the territory is
   counted on the device from them, as in the phase. Not yet checked against a captured
   finished game on points.
+- **A record held from the scoring phase is not the finished game.** Accepting the count adds
+  no move, so the list's move count stays where the held record's is; a game opened while it
+  was being scored reopened, once finished, on that old record — the second pass, no count
+  (reported on OGS, December 2026). A held record now stands only while the list has no more
+  moves *and* does not call the game over when the record has it running
+  (`GamesStore.listAgrees`).
 
 ### Scoring on OGS (October 2026)
 

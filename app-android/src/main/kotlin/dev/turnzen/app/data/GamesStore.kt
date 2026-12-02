@@ -483,6 +483,20 @@ class GamesStore(
     fun cachedDetail(id: GameId): GameDetail? = details[id] ?: records.read(id)?.detail?.also { remember(it) }
 
     /**
+     * True when the list's [listed] says nothing about the game that [held] has not caught
+     * up with: no move past it, and not over while [held] still has the game running. The
+     * second matters for a game that ends without a move — a count both players accepted, a
+     * timeout in scoring: the move count stays put, and a record held from the scoring phase
+     * would otherwise go on standing in for the finished game, without its count.
+     */
+    fun listAgrees(
+        listed: GameSummary?,
+        held: GameDetail,
+    ): Boolean =
+        listed == null ||
+            (listed.moveNumber <= held.summary.moveNumber && (!listed.isFinished || held.summary.isFinished))
+
+    /**
      * The record kept on disk for [id], however old, and when it was downloaded: what the
      * board falls back on when the server cannot be reached and nothing current is held.
      */
@@ -579,7 +593,7 @@ class GamesStore(
         val session = accounts.session(id.server)
         try {
             val detail =
-                if (known != null && (summary == null || summary.moveNumber <= known.summary.moveNumber)) {
+                if (known != null && listAgrees(summary, known)) {
                     known
                 } else {
                     session.call { it.game(id) }.also(::cache)
