@@ -1170,7 +1170,9 @@ partly so the project could grow beyond Go (see Naming).
   score) drops the held list, so the next visit fetches one that includes it.
 - Opening a finished game is the board screen in read-only form: it replays, it takes trial
   stones (a what-if on a game that is over is exactly what a player wants), and it offers no
-  Send, Pass, Resign or Skip. Its header carries the result instead of a clock, and the info
+  Send, Pass or Resign. In Skip's place it has **Next game**, which opens the next game down
+  the Finished list (older), and past the last one closes back to the list (December 2026;
+  before that the archive was treated as a list to look things up in, with nothing to step on to). Its header carries the result instead of a clock, and the info
   sheet gains "Ended" and "Result" rows while losing the resign action.
 - **What the game did to the rating**, under the outcome, and in the info sheet for both
   players, in the corner their clocks had. DGS reports it only when the request asks

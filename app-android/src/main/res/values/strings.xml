@@ -69,6 +69,7 @@
     <string name="board_you_forfeited">You forfeited</string>
     <string name="board_they_forfeited">%1$s forfeited</string>
     <string name="board_skip">Skip</string>
+    <string name="board_next_game">Next game</string>
     <string name="board_send">Send</string>
     <string name="board_first_move">First move</string>
     <string name="board_previous_move">Previous move</string>

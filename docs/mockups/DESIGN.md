@@ -289,7 +289,8 @@ Use tabular figures for time and move counts so columns don't jitter.
   it; the board screen has no bottom bar), as far from the board as the screen allows: Send goes in one tap with no
   undo, so a slip off the board must not reach it. Only a screen too short for everything
   scrolls it up with the rest. Skip (outlined) keeps a fixed half-width
-  slot on the left in every game, so it never moves; the right slot is *the move that would
+  slot on the left in every game, so it never moves (on a finished game it reads **Next game**,
+  same place and style, and steps on through the Finished list); the right slot is *the move that would
   go to the server*, and is filled only on the user's turn (an empty spacer holds it
   otherwise). Normally that is Send (filled accent), disabled (`line` fill, `ink2` text)
   while there is no sendable trial stone and reading "Send <coordinate>" as soon as there is

@@ -694,6 +694,18 @@ class GamesStore(
     }
 
     /**
+     * The finished game after [id] in the Finished tab's list, newest first, so stepping on
+     * goes further back in time. Null when [id] is the last game there (or not in it), which
+     * the UI reads as "back to the list", as with [nextAfter].
+     */
+    fun nextFinishedAfter(id: GameId): GameId? {
+        val list = _finished.value ?: return null
+        val index = list.indexOfFirst { it.id == id }
+        if (index < 0) return null
+        return list.getOrNull(index + 1)?.id
+    }
+
+    /**
      * Signs [session] out and takes its games out of every list; the other servers' games
      * stay. Otherwise the next account to sign in on this phone would briefly see the
      * previous one's games.

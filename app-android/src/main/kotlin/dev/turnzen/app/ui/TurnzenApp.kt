@@ -185,10 +185,15 @@ private fun SignedInShell(container: AppContainer) {
     val openGame = openGameId?.let(::decodeGameId)
     val settings by container.settings.settings.collectAsStateWithLifecycle()
 
-    // The archive is a list to look things up in, not a queue to work through, so nothing
-    // steps on from a finished game: it closes back to the list it was opened from.
+    // Each tab is a list to step through: Skip on a running game, Next game on a finished one
+    // (the user asked to walk the archive game by game, December 2026). Past the last game
+    // the board closes back to the list.
     fun nextInQueue(id: GameId): GameId? =
-        if (gamesTab == GamesTab.FINISHED) null else container.games.nextAfter(id, all = gamesTab == GamesTab.ALL)
+        when (gamesTab) {
+            GamesTab.FINISHED -> container.games.nextFinishedAfter(id)
+            GamesTab.ALL -> container.games.nextAfter(id, all = true)
+            else -> container.games.nextAfter(id)
+        }
 
     fun advanceFrom(id: GameId) {
         openGameId = nextInQueue(id)?.let(::encodeGameId)
