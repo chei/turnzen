@@ -402,11 +402,24 @@ fun BoardScreen(
             // goes in one tap with no undo after it, so a slip off the board must not land on it.
             // Only when the screen is too short for everything does it scroll with the rest.
             //
-            // A finished game gets no action row at all: there is no move to send, and Skip is
-            // the queue's button — the archive is not a queue, it is a list you came back from.
+            // A finished game keeps only the left slot, as Next game: it steps on through the
+            // Finished list the same way Skip steps through the running ones. Nothing is sent
+            // from it, so the right slot stays empty.
             Spacer(Modifier.height(16.dp))
             Spacer(Modifier.weight(1f))
-            if (!state.isFinished) {
+            if (state.isFinished) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    PillButton(
+                        text = stringResource(R.string.board_next_game),
+                        onClick = onSkip,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.weight(1f))
+                }
+            } else {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),

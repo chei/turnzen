@@ -57,6 +57,26 @@ class GamesStoreTest {
         }
 
     @Test
+    fun `next game walks the finished list and stops at the end`() =
+        runTest {
+            val session = sessionFor(FakeTurnBasedGoServerClient(latencyMillis = 0))
+            session.signIn(Credentials("demo", "pw"))
+            val store = GamesStore(Accounts(listOf(session)))
+            store.refresh()
+            // Not fetched yet: nothing to step on to.
+            assertNull(store.nextFinishedAfter(GameId(DEMO_SERVER, "demo-done-win")))
+
+            store.refreshFinished()
+            val ids = store.finished.value!!.map { it.id }
+            assertTrue(ids.size >= 2)
+            ids.zipWithNext().forEach { (game, next) -> assertEquals(next, store.nextFinishedAfter(game)) }
+            // The last game does not wrap around: null means "back to the list".
+            assertNull(store.nextFinishedAfter(ids.last()))
+            // A running game is not on this list.
+            assertNull(store.nextFinishedAfter(GameId(DEMO_SERVER, "demo-19")))
+        }
+
+    @Test
     fun `the archive is fetched on its own and only when asked for`() =
         runTest {
             val session = sessionFor(FakeTurnBasedGoServerClient(latencyMillis = 0))
