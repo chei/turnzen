@@ -3,18 +3,23 @@ package dev.turnzen.app.ui.board
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -124,12 +129,11 @@ fun GoBoard(
     // from; the same applies when a game enters the scoring phase and [onTap] changes meaning.
     val tap by rememberUpdatedState(onTap)
     val scrub by rememberUpdatedState(onScrub)
-    val textMeasurer = rememberTextMeasurer()
+    // Trial numbers: a long variation can number more stones than the default cache of 8.
+    val textMeasurer = rememberTextMeasurer(cacheSize = 64)
     val palette = colors
-    val trialPoints = trialMoves.mapIndexedNotNull { i, m -> m.point?.let { it to i + 1 } }.toMap()
-    val trialMode = trialMoves.isNotEmpty()
 
-    Canvas(
+    Box(
         modifier
             .fillMaxWidth()
             .aspectRatio(1f)
@@ -184,84 +188,138 @@ fun GoBoard(
                 }
             },
     ) {
-        val cell = size.width / n
-        val off = cell / 2
-        val radius = cell * 0.46f
-
-        fun center(p: Point) = Offset(off + p.col * cell, off + p.row * cell)
-
-        drawBoardSurface(palette)
-
-        for (i in 0 until n) {
-            val p = off + i * cell
-            drawBoardLine(Offset(off, p), Offset(size.width - off, p), palette)
-            drawBoardLine(Offset(p, off), Offset(p, size.height - off), palette)
+        // The wood, the grid and the coordinates change only with the board's size and the
+        // settings, so they are a layer of their own that stepping through a game leaves alone.
+        BoardGrid(n, settings.showCoordinates, palette, Modifier.matchParentSize())
+        Canvas(Modifier.matchParentSize().graphicsLayer()) {
+            drawStones(position, trialMoves, settings, scoring, palette, textMeasurer)
         }
-        for (h in BoardSizes.hoshi(n)) drawCircle(palette.boardLine, cell * 0.1f, center(h))
+    }
+}
 
-        if (settings.showCoordinates) {
-            val fontPx = maxOf(8.sp.toPx(), cell * 0.32f)
-            val style =
-                TextStyle(fontFamily = PlexSans, fontSize = (fontPx / 1.sp.toPx()).sp, color = palette.boardLine)
-            for (i in 0 until n) {
-                val letter = textMeasurer.measure(Coordinates.columnLetter(i).toString(), style)
-                drawText(
-                    letter,
-                    topLeft =
-                        Offset(
-                            off + i * cell - letter.size.width / 2f,
-                            size.height - letter.size.height - 1.dp.toPx(),
-                        ),
-                )
-                val number = textMeasurer.measure((n - i).toString(), style)
-                drawText(number, topLeft = Offset(2.dp.toPx(), off + i * cell - number.size.height / 2f))
-            }
-        }
-
-        // Trial stones look like any other stone. When numbering is on, the numbers are
-        // their only marking; when it is off, only the most recently played trial stone is
-        // marked, with the same dot the last real move uses.
-        val lastTrialPoint = trialMoves.lastOrNull { it.point != null }?.point
-        for ((point, color) in position.board.stones()) {
-            val trialNumber = trialPoints[point]
-            val c = center(point)
-            // A stone marked dead is drawn as a ghost of itself: it is still on the board, and
-            // the mark has to be as easy to take back as it was to make.
-            val dead = scoring != null && point in scoring.dead
-            drawStone(c, radius, color, palette, alpha = if (dead) DEAD_STONE_ALPHA else 1f)
-            if (trialNumber != null) {
-                if (settings.numberTrialStones) {
-                    val style =
-                        TextStyle(
-                            fontFamily = PlexSans,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = (radius * 1.15f / 1.sp.toPx()).sp,
-                            color = if (color == StoneColor.BLACK) palette.stoneWhite else palette.stoneBlack,
-                        )
-                    val label = textMeasurer.measure(trialNumber.toString(), style)
-                    drawText(label, topLeft = Offset(c.x - label.size.width / 2f, c.y - label.size.height / 2f))
-                } else if (point == lastTrialPoint) {
-                    val dot = if (color == StoneColor.BLACK) palette.stoneWhite else palette.stoneBlack
-                    drawCircle(dot, radius * 0.28f, c)
+/**
+ * The empty board: surface, lines, star points and (optionally) coordinates.
+ *
+ * On its own graphics layer, so redrawing the stones on top replays its recorded drawing
+ * instead of running it again, and with its text laid out once per size ([drawWithCache]):
+ * a 19x19 board has 38 coordinate labels, more than a text measurer's default cache holds,
+ * so measuring them in every frame meant laying all of them out again on each step of a
+ * scrub — the visible part of the board's cost on a 120 Hz screen.
+ */
+@Composable
+private fun BoardGrid(
+    n: Int,
+    showCoordinates: Boolean,
+    palette: TurnzenColors,
+    modifier: Modifier = Modifier,
+) {
+    val textMeasurer = rememberTextMeasurer(cacheSize = 0)
+    Spacer(
+        modifier
+            .graphicsLayer()
+            .drawWithCache {
+                val cell = size.width / n
+                val off = cell / 2
+                val labels =
+                    if (showCoordinates) {
+                        val fontPx = maxOf(8.sp.toPx(), cell * 0.32f)
+                        val style =
+                            TextStyle(
+                                fontFamily = PlexSans,
+                                fontSize = (fontPx / 1.sp.toPx()).sp,
+                                color = palette.boardLine,
+                            )
+                        (0 until n).flatMap { i ->
+                            val letter = textMeasurer.measure(Coordinates.columnLetter(i).toString(), style)
+                            val number = textMeasurer.measure((n - i).toString(), style)
+                            listOf(
+                                letter to
+                                    Offset(
+                                        off + i * cell - letter.size.width / 2f,
+                                        size.height - letter.size.height - 1.dp.toPx(),
+                                    ),
+                                number to Offset(2.dp.toPx(), off + i * cell - number.size.height / 2f),
+                            )
+                        }
+                    } else {
+                        emptyList()
+                    }
+                val hoshi = BoardSizes.hoshi(n).map { Offset(off + it.col * cell, off + it.row * cell) }
+                onDrawBehind {
+                    drawBoardSurface(palette)
+                    for (i in 0 until n) {
+                        val p = off + i * cell
+                        drawBoardLine(Offset(off, p), Offset(size.width - off, p), palette)
+                        drawBoardLine(Offset(p, off), Offset(p, size.height - off), palette)
+                    }
+                    for (h in hoshi) drawCircle(palette.boardLine, cell * 0.1f, h)
+                    for ((layout, at) in labels) drawText(layout, topLeft = at)
                 }
+            },
+    )
+}
+
+/** The stones of [position] and what is drawn on them: trial numbers, the last move, the score. */
+private fun DrawScope.drawStones(
+    position: Position,
+    trialMoves: List<ColoredMove>,
+    settings: BoardSettings,
+    scoring: ScoringOverlay?,
+    palette: TurnzenColors,
+    textMeasurer: TextMeasurer,
+) {
+    val n = position.size
+    val cell = size.width / n
+    val off = cell / 2
+    val radius = cell * 0.46f
+    val trialPoints = trialMoves.mapIndexedNotNull { i, m -> m.point?.let { it to i + 1 } }.toMap()
+    val trialMode = trialMoves.isNotEmpty()
+
+    fun center(p: Point) = Offset(off + p.col * cell, off + p.row * cell)
+
+    // Trial stones look like any other stone. When numbering is on, the numbers are
+    // their only marking; when it is off, only the most recently played trial stone is
+    // marked, with the same dot the last real move uses.
+    val lastTrialPoint = trialMoves.lastOrNull { it.point != null }?.point
+    for ((point, color) in position.board.stones()) {
+        val trialNumber = trialPoints[point]
+        val c = center(point)
+        // A stone marked dead is drawn as a ghost of itself: it is still on the board, and
+        // the mark has to be as easy to take back as it was to make.
+        val dead = scoring != null && point in scoring.dead
+        drawStone(c, radius, color, palette, alpha = if (dead) DEAD_STONE_ALPHA else 1f)
+        if (trialNumber != null) {
+            if (settings.numberTrialStones) {
+                val style =
+                    TextStyle(
+                        fontFamily = PlexSans,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = (radius * 1.15f / 1.sp.toPx()).sp,
+                        color = if (color == StoneColor.BLACK) palette.stoneWhite else palette.stoneBlack,
+                    )
+                val label = textMeasurer.measure(trialNumber.toString(), style)
+                drawText(label, topLeft = Offset(c.x - label.size.width / 2f, c.y - label.size.height / 2f))
+            } else if (point == lastTrialPoint) {
+                val dot = if (color == StoneColor.BLACK) palette.stoneWhite else palette.stoneBlack
+                drawCircle(dot, radius * 0.28f, c)
             }
         }
+    }
 
-        if (scoring != null) {
-            // Territory as a small square in the owner's colour: the same vocabulary as the
-            // stones, at a size that cannot be mistaken for one.
-            val side = radius * 0.62f
-            for (point in scoring.blackTerritory) drawTerritory(center(point), side, StoneColor.BLACK, palette)
-            for (point in scoring.whiteTerritory) drawTerritory(center(point), side, StoneColor.WHITE, palette)
-        }
+    if (scoring != null) {
+        // Territory as a small square in the owner's colour: the same vocabulary as the
+        // stones, at a size that cannot be mistaken for one.
+        val side = radius * 0.62f
+        for (point in scoring.blackTerritory) drawTerritory(center(point), side, StoneColor.BLACK, palette)
+        for (point in scoring.whiteTerritory) drawTerritory(center(point), side, StoneColor.WHITE, palette)
+    }
 
-        if (settings.markLastMove && !trialMode && scoring == null) {
-            val last = position.lastMove
-            val lastPoint = last?.point
-            if (last != null && lastPoint != null && position.board[lastPoint] == last.color) {
-                val dot = if (last.color == StoneColor.BLACK) palette.stoneWhite else palette.stoneBlack
-                drawCircle(dot, radius * 0.28f, center(lastPoint))
-            }
+    if (settings.markLastMove && !trialMode && scoring == null) {
+        val last = position.lastMove
+        val lastPoint = last?.point
+        if (last != null && lastPoint != null && position.board[lastPoint] == last.color) {
+            val dot = if (last.color == StoneColor.BLACK) palette.stoneWhite else palette.stoneBlack
+            drawCircle(dot, radius * 0.28f, center(lastPoint))
         }
     }
 }
