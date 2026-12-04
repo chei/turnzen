@@ -4,6 +4,17 @@ Android client for correspondence Go servers, starting with Dragon Go Server (DG
 Kotlin + Jetpack Compose. MIT license. Explain Android/Compose-specific choices briefly
 rather than assuming familiarity with the platform.
 
+## Shipping
+
+**Every change goes live at once.** The owner's standing instruction for this repository: a
+change asked for in any session, a web (cloud) session included, is merged into `main` and
+released without a second go-ahead. This is the explicit permission to merge the session's
+pull request and to start `.github/workflows/release.yml` (ref `main`, `version` = the next
+patch, e.g. 0.3.8 → 0.3.9). Before merging: the JVM tests and ktlint pass (and the Android
+build when UI changed). Then open the PR, merge it (squash), start the release, and check that
+the release carries the APK. A change that does not touch the app (docs, this file) is merged
+but needs no release.
+
 ## Read before working
 
 - `docs/turnzen-project-brief.md` — research, decisions, protocol notes, screen list.
