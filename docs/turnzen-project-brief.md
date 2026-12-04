@@ -897,6 +897,10 @@ and they explain the list — "Challenge started for tournament #119" is why a g
   recovered. So a system message is shown as Turnzen's own sentence built from its `type`
   and tags ("opp_a (#6) challenged you on ladder #119 · you are #3"), in the app's language,
   never as the server's text. Players' messages arrived intact in the sample.
+- **Emoji and other characters DGS cannot store come as numeric HTML references**:
+  "Thanks too 👍" arrives as `Thanks too &#128077;` (the web page lets the browser draw
+  it). `:core-dgs` decodes `&#NNN;` / `&#xHH;` in message subjects, texts and game
+  comments; a reference the player typed as text arrives as `&amp;#…` and stays text.
 - The client asks for `lstyle=json`, as for the game lists: each message is then an object
   with nested `user_from` / `user_to`, and the mismatched header of the table style never
   arises. Folders 2 and 3 with `limit=all` (allowed for exactly those two).
