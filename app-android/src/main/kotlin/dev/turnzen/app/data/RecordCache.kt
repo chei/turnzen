@@ -152,7 +152,11 @@ class FileRecordCache(
  * anything that does not read back.
  */
 internal object RecordCodec {
-    private const val VERSION = 1
+    /**
+     * Raised whenever what a server's text reads as changes, so records stored before are
+     * downloaded again rather than kept: 2 = DGS comments with `&#NNN;` decoded (0.3.8).
+     */
+    private const val VERSION = 2
 
     fun encode(record: StoredRecord): String {
         val detail = record.detail
