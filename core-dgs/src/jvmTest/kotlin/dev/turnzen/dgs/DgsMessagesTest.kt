@@ -58,6 +58,16 @@ class DgsMessagesTest {
     }
 
     @Test
+    fun `numeric character references become the characters they stand for`() {
+        assertEquals("Thanks too \uD83D\uDC4D", DgsMessages.characterReferences("Thanks too &#128077;"))
+        assertEquals("\u00e9 \u2014 \uD83D\uDE00", DgsMessages.characterReferences("&#233; &#x2014; &#X1F600;"))
+        // Nothing valid behind it: left as written.
+        assertEquals("&#55357; &#1114112; &#;", DgsMessages.characterReferences("&#55357; &#1114112; &#;"))
+        // A reference typed as text arrives escaped and stays text.
+        assertEquals("&#128077;", DgsMessages.plainText("&amp;#128077;"))
+    }
+
+    @Test
     fun `a game result names its game`() {
         val result = list.single { it.id.value == "9000006" }
         assertEquals(MessageTopic.GameEnded(game("1500103")), result.topic)

@@ -72,7 +72,7 @@ internal object DgsComments {
             visibility: CommentVisibility,
             part: String,
         ) {
-            val trimmed = part.trim()
+            val trimmed = DgsMessages.characterReferences(part).trim()
             if (trimmed.isNotEmpty()) parts += visibility to trimmed
         }
         var at = 0

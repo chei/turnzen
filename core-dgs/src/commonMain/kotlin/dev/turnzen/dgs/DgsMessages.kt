@@ -70,8 +70,13 @@ internal object DgsMessages {
             id = MessageId(DgsClient.SERVER_ID, id),
             from = from,
             sentAt = DgsDates.parse(message.string("created_at")),
-            subject = if (from == null) repairDamage(subject) else subject,
-            text = if (from == null) plainText(repairDamage(text)) else text.replace("\r\n", "\n"),
+            subject = characterReferences(if (from == null) repairDamage(subject) else subject),
+            text =
+                if (from == null) {
+                    plainText(repairDamage(text))
+                } else {
+                    characterReferences(text.replace("\r\n", "\n"))
+                },
             topic = if (from == null) serverTopic(message, text) else playerTopic(message),
             canReply = message.int("can_reply") == 1,
             // 2 = needs a reply, 1 = has been replied to, 0 = none needed.
@@ -165,12 +170,37 @@ internal object DgsMessages {
         text
             .replace(Regex("""(?i)<br\s*/?>|</center>|<p>"""), "\n")
             .replace(Regex("""<[^>]*>"""), "")
-            .replace("&amp;", "&")
+            .let(::characterReferences)
             .replace("&lt;", "<")
             .replace("&gt;", ">")
             .replace("&quot;", "\"")
+            .replace("&amp;", "&")
             .lines()
             .joinToString("\n") { it.trim() }
             .replace(Regex("""\n{3,}"""), "\n\n")
             .trim()
+
+    /**
+     * DGS stores what it cannot keep as plain text — an emoji, a letter outside Latin-1 — as a
+     * numeric HTML character reference: "Thanks &#128077;". Its web page lets the browser draw
+     * them; here they are turned back into the characters. A reference to nothing valid (a
+     * surrogate, a code point past U+10FFFF) is left as written.
+     */
+    fun characterReferences(text: String): String =
+        numericReference.replace(text) { match ->
+            val (decimal, hex) = match.destructured
+            val codePoint = if (hex.isNotEmpty()) hex.toIntOrNull(16) else decimal.toIntOrNull()
+            codePoint?.let(::fromCodePoint) ?: match.value
+        }
+
+    private val numericReference = Regex("""&#(?:(\d{1,7})|[xX]([0-9a-fA-F]{1,6}));""")
+
+    private fun fromCodePoint(codePoint: Int): String? {
+        if (codePoint <= 0 || codePoint > 0x10FFFF || codePoint in 0xD800..0xDFFF) return null
+        if (codePoint < 0x10000) return codePoint.toChar().toString()
+        val offset = codePoint - 0x10000
+        val high = (0xD800 + (offset shr 10)).toChar()
+        val low = (0xDC00 + (offset and 0x3FF)).toChar()
+        return "$high$low"
+    }
 }
