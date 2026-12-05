@@ -26,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -286,25 +287,28 @@ fun MessageSheet(
                 }
                 Spacer(Modifier.height(16.dp))
 
-                when (topic) {
-                    MessageTopic.Conversation -> {
-                        Text(message.text.ifBlank { "(no text)" }, style = MaterialTheme.typography.bodyLarge)
-                    }
-
-                    is MessageTopic.GameInvitation -> {
-                        DetailText(row, onOpenWeb)
-                        message.text.takeIf { it.isNotBlank() }?.let {
-                            Spacer(Modifier.height(12.dp))
-                            Text(
-                                "${message.from?.handle ?: "They"}: $it",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = colors.ink2,
-                            )
+                // Selectable, so a line a player wrote can be copied out (long press, then Copy).
+                SelectionContainer {
+                    when (topic) {
+                        MessageTopic.Conversation -> {
+                            Text(message.text.ifBlank { "(no text)" }, style = MaterialTheme.typography.bodyLarge)
                         }
-                    }
 
-                    else -> {
-                        DetailText(row, onOpenWeb)
+                        is MessageTopic.GameInvitation -> {
+                            DetailText(row, onOpenWeb)
+                            message.text.takeIf { it.isNotBlank() }?.let {
+                                Spacer(Modifier.height(12.dp))
+                                Text(
+                                    "${message.from?.handle ?: "They"}: $it",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = colors.ink2,
+                                )
+                            }
+                        }
+
+                        else -> {
+                            DetailText(row, onOpenWeb)
+                        }
                     }
                 }
 

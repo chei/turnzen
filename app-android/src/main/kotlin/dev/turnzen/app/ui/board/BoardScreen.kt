@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -1298,26 +1299,29 @@ private fun Comments(
     finished: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        comments.forEachIndexed { index, comment ->
-            // One writer's parts in a row read as one message, so the name is not repeated.
-            // The name leads the text on its own line, "kirisame: thanks", rather than heading
-            // it: a line saved, on a screen that needs every one.
-            val sameWriter = index > 0 && comments[index - 1].by == comment.by
-            val writer = if (comment.by == you) stringResource(R.string.board_comment_you) else opponent
-            Column {
-                Text(
-                    buildAnnotatedString {
-                        if (!sameWriter) {
-                            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append("$writer: ") }
-                        }
-                        append(comment.text)
-                    },
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = colors.ink,
-                )
-                commentAudience(comment.visibility, finished)?.let {
-                    Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.ink2)
+    // Selectable, so what the opponent wrote can be copied out (long press, then Copy).
+    SelectionContainer(modifier) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            comments.forEachIndexed { index, comment ->
+                // One writer's parts in a row read as one message, so the name is not repeated.
+                // The name leads the text on its own line, "kirisame: thanks", rather than heading
+                // it: a line saved, on a screen that needs every one.
+                val sameWriter = index > 0 && comments[index - 1].by == comment.by
+                val writer = if (comment.by == you) stringResource(R.string.board_comment_you) else opponent
+                Column {
+                    Text(
+                        buildAnnotatedString {
+                            if (!sameWriter) {
+                                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append("$writer: ") }
+                            }
+                            append(comment.text)
+                        },
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.ink,
+                    )
+                    commentAudience(comment.visibility, finished)?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.ink2)
+                    }
                 }
             }
         }
