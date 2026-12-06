@@ -110,27 +110,77 @@ plain Kotlin, tested on the JVM like `TurnWatch` (`ConditionalAnswer.decide`).
 
 A pending answer stores the server, the game, **the move number it is armed for** (the
 move number after the user's own move), the expected reply's point, the answer, the later
-pairs, and when it was set. A check plays the answer **only if all of these hold**:
+pairs, and when it was set. Each check compares the game's move number with the armed one:
 
-1. The game is in play (not scoring, not finished), and it is the user's move.
-2. Its move number is **exactly one more** than the armed number: the opponent has made
-   exactly one move since.
-3. That move is a stone, and its point is the expected reply.
-4. The answer is legal on the resulting position (checked with `Rules` on the game's
-   record).
+- **Equal, and the opponent to move**: nothing has happened yet. **Wait.**
+- **Exactly one more, and the user to move**: the opponent has made exactly one move.
+  **Play** the answer if all of these hold, otherwise **drop** it:
+  1. The game is in play (not scoring, not finished).
+  2. That move is a stone, and its point is the expected reply.
+  3. The answer is legal on the resulting position (checked with `Rules` on the game's
+     record).
+- **Anything else** (two or more moves on, fewer than armed, the game over, or
+  not found): someone else moved, or a move was taken back. **Drop.**
 
-Otherwise the answer is dropped (rules 1–3) or kept for a later check (a network error).
-The send itself carries the move number: DGS's `move_id` and OGS's move number. **DGS
-refuses a move whose `move_id` is not the current one**, so a game that changed between
-the check and the send cannot take a wrong move. What DGS's game list already carries is
-enough: `move_id` and `move_last` (the last move in SGF form, "" for a pass) are in every
-entry of `view=status`. OGS's game list has the move number but not the last move, so for
-an OGS game with an answer pending the check fetches that one game. That costs one request,
-and only while an answer waits.
+A network error or an unanswered server is neither: the answer waits for the next check.
+The send itself carries the move number: DGS's `move_id`, and on OGS whatever its move call
+accepts (to verify, see below). **DGS refuses a move whose `move_id` is not the current
+one**, so a game that changed between the check and the send cannot take a wrong move.
+What DGS's game list already carries is enough: `move_id` and `move_last` (the last move in
+SGF form, "" for a pass) are in every entry of `view=status`. OGS's game list has the move
+number but not the last move, so for an OGS game with an answer pending the check fetches
+that one game **immediately before sending**. That costs one request, and only while an
+answer waits.
 
-A failed send (network, server error) is retried at the next check while rules 1–4 still
-hold. A refusal (stale move, illegal) drops the answer and leaves the game as the user's
-move, with the usual notification.
+A failed send (network, server error) is retried at the next check while the rules still
+say Play. A refusal (stale move, illegal) drops the answer and leaves the game as the
+user's move, with the usual notification.
+
+## Other clients playing the same game
+
+Pending answers live **only on the device that armed them**. No server knows about them, so
+nothing else can see them. Case by case:
+
+- **The user moves on the website (or in another client) after the expected reply,
+  before the phone's check.** The game is two moves on, so the rule says Drop. If the two
+  meet head-on (the check has read the list, the web move lands, then the phone sends),
+  DGS refuses the phone's stale `move_id`, and the answer is dropped. **Safe.** The user's
+  own move always wins, because it is either first or the only one.
+- **The opening of the board in this same app after the reply has come**, before a
+  background check: the board load runs the decision first, so the answer is played then.
+  The board shows "Playing N16…" on the line where Cancel stood, with the board locked to
+  the server position until the send returns. This is what was armed, and Cancel was there
+  until the reply came. A user who has changed their mind after the reply is too late, as
+  they would be with server-side conditional moves.
+- **A second Turnzen (tablet and phone, both signed in).** The other device does not know
+  about the answer: when the reply comes it shows the game as the user's move and may post
+  a **"Your move" notification** for a move the first device will answer. That
+  notification is wrong, and it is not dangerous. A move made there is safe as above, and
+  the first device's later send is refused. If the first device plays first, the second
+  one's next refresh takes the game out of "Your turn" and the notification goes with it.
+  **Known limitation**, not fixed: fixing it needs somewhere both devices can read, and
+  Turnzen has no server of its own. Each device could at least show its own answers. The
+  waiting line says "your phone", meaning that device.
+- **Two devices each arming an answer in the same game** cannot happen: an answer is armed
+  only by sending a move, and only one move can be sent per turn. The other device's Send
+  is refused as stale.
+- **Server-side conditional moves set on the website** (OGS, or DGS if it ever enables
+  them): the server plays its answer the moment the reply arrives, inside the same request.
+  By the phone's check the game is two moves on, so the rule says Drop. A send already
+  under way is refused (DGS: stale `move_id`; OGS: not the user's turn). The server's
+  answer wins, and the phone's is quietly dropped. **Safe.**
+- **OGS's undo** (a player asks to take back a move and the other agrees): if the
+  user's own move is taken back, the move number falls below the armed one, and the answer
+  is dropped. If the opponent's reply is taken back and then played again, the number and
+  the point match once more, and the answer plays. That is correct, because it is the
+  position the answer was made for.
+- **OGS's one open race.** If OGS's move call takes no move number (to verify), there is a
+  window of about a second, between the fetch just before sending and the send, in which
+  "the user moved on the web and the opponent replied at once" would let the phone's
+  answer land on a position it was not made for. It needs three moves inside one second in
+  a correspondence game. If OGS does take a move number, the window closes as on DGS. If
+  it does not and the owner finds even that too much, the OGS half waits for server-side
+  conditional moves (see "Later").
 
 ## When the phone checks
 
@@ -184,6 +234,11 @@ CLAUDE.md and the brief take this wording in the change that builds the feature.
     "Your move".
   - UI: the two-line Send, the ghosts (`BoardPaint`), the board line with Cancel, the list
     row's "N16 ready", the event lines, the "Answers played" channel, the setting.
+
+## To verify before building
+
+- OGS: does the move call (REST or websocket) take the move number it is meant for, and
+  refuse a stale one? See "OGS's one open race".
 
 ## Later (not in this design)
 
