@@ -392,13 +392,14 @@ Use tabular figures for time and move counts so columns don't jitter.
 - **A game in scoring says so in the list**: the row reads "9x9, scoring, 40 min ago"
   rather than naming a move number that nobody is waiting for.
 - **Conditional moves** (designed December 2026, not built; the behaviour is in
-  `docs/conditional-moves.md`, mockups `10`–`10e`). A reply the user has an answer ready
-  for is drawn as a ghost of the opponent's stone (32% opacity, as for dead stones) inside a
-  dashed `accent` ring: a trial stone's ring, dashed because nothing stands there yet. "Keep as
-  condition" and "N conditions" are text actions on the right of the comment's line, never
-  buttons beside Send. With conditions kept, Send keeps its one label and gains a second,
-  smaller line in `on_accent` at 85% ("+ 2 conditions"), so the button still names
-  everything that leaves the phone.
+  `docs/conditional-moves.md`, mockups `10`–`10c`). The phone, not the server, plays the
+  answer, so the button and the board say plainly what will happen. With the cursor on the
+  user's answer in a trial, Send keeps its label and gains a second, smaller line in
+  `on_accent` at 85% ("then N16 if N15"), so the button still names everything that will
+  leave the phone. While the answer waits, the expected reply and the answer are drawn as
+  ghosts (32% opacity, as for dead stones) inside a dashed `accent` ring: a trial stone's
+  ring, dashed because nothing stands there yet. One plain line under the navigation, "If
+  N15, your phone plays N16", carries Cancel as its text action.
 - **Game info sheet**: everything the server already told us that the board has no room for
   — both players with their rank, captures and *both* clocks (the header can only show the
   one that is running), then board size, handicap, komi, rules, rated, time system, weekend

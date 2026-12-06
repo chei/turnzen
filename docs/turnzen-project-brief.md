@@ -272,8 +272,9 @@ for it.
   but its row opens the game on the web instead of the board.
 - Conditional moves and game chat exist on OGS (websocket `game/conditional_moves/set`,
   `game/chat`). The players' chat is read and written as of September 2026 — see
-  "Comments". Conditional moves are designed (December 2026) but not built: see
-  [`conditional-moves.md`](conditional-moves.md), which also covers what DGS has.
+  "Comments". Conditional moves are designed (December 2026) but not built. The phone plays the
+  answer, not the server: see [`conditional-moves.md`](conditional-moves.md), which also
+  covers what DGS has.
 
 ### Accounts and sign-in
 

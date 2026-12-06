@@ -573,12 +573,13 @@ def screen_board_send_failed():
 
 # ---- conditional moves (designed December 2026, see docs/conditional-moves.md) ----------
 # The 19x19 game from 03: the user plays black; the opponent's last stone is O14.
-COND_ALT = [("N15", "W"), ("N14", "W")]   # the two replies the user has prepared for
+# No server keeps conditional moves, so the phone does: it sends O15 now, and N16 by itself
+# if the opponent answers N15.
 
 
-def expected_reply(n, y0, c, color):
-    """A reply the user has an answer ready for, seen from the branch point: a ghost of the
-    opponent's stone (32% opacity, as dead stones are drawn) inside a dashed accent ring."""
+def ghost(n, y0, c, color):
+    """A stone that is not on the board yet but is expected or ready: a ghost of the stone
+    (32% opacity, as dead stones are drawn) inside a dashed accent ring."""
     cell = W / n
     off = cell / 2
     r = cell * 0.46
@@ -591,19 +592,18 @@ def expected_reply(n, y0, c, color):
 
 
 def send_two_line(x, y, w, h, first, second):
-    """The primary Send button with a second, smaller line naming what goes with the move."""
+    """The primary Send button with a second, smaller line naming the answer that goes later."""
     return (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{h/2}" fill="{ACCENT}"/>' +
             text(x + w / 2, y + 21, first, 15, 500, ON_ACCENT, "middle") +
             text(x + w / 2, y + 38, second, 12, 400, ON_ACCENT, "middle",
                  extra='opacity="0.85"'))
 
 
-def screen_board_conditions(state):
-    """state: arm   — a three-stone trial, cursor on the user's answer: "Keep as condition";
-              kept  — two answers kept, cursor back on the first stone: the prepared replies
-                      show as dashed ghosts, Send names what goes with the move;
-              wait  — the move is sent, the opponent is to move: the same ghosts on the
-                      server position, the send slot says "Waiting for opponent"."""
+def screen_board_conditional(state):
+    """state: send — a three-stone trial with the cursor on the third: Send names the move
+                     and the answer that will follow;
+              wait — O15 is sent, the opponent is to move: the expected reply and the ready
+                     answer as ghosts, one line about them with Cancel."""
     s = frame_open() + status_bar()
     if state == "wait":
         s += text(20, 66, "mkvtl (7k)", 16, 600)
@@ -611,79 +611,36 @@ def screen_board_conditions(state):
         s += text(20, 104, "Move 88", 13, 400, INK2)
         s += text(W - 20, 66, "4 d 1 h", 15, 400, INK2, "end")
         s += text(W - 20, 86, "their move", 13, 400, INK2, "end")
+        b, yend = board(19, BOARD_TOP, STONES_19 + [("O15", "B")], ("O15", "B"))
+        s += b + ghost(19, BOARD_TOP, "N15", "W") + ghost(19, BOARD_TOP, "N16", "B")
+        mv, live = 88, True
     else:
         s += header_game("mkvtl", "7k", "black", 87, "3 d 4 h")
-    if state == "arm":
         trial = [("O15", "B"), ("N15", "W"), ("N16", "B")]
         b, yend = board(19, BOARD_TOP, STONES_19, LAST_19, trial, trial_mode=True)
         s += b
         mv, live = 90, False
-    elif state == "kept":
-        b, yend = board(19, BOARD_TOP, STONES_19, LAST_19, [("O15", "B")], trial_mode=True)
-        s += b
-        for c, col in COND_ALT:
-            s += expected_reply(19, BOARD_TOP, c, col)
-        mv, live = 88, False
-    else:
-        b, yend = board(19, BOARD_TOP, STONES_19 + [("O15", "B")], ("O15", "B"))
-        s += b
-        for c, col in COND_ALT:
-            s += expected_reply(19, BOARD_TOP, c, col)
-        mv, live = 88, True
     y = yend + 20
-    s += move_nav(y, mv, live=live, forward_enabled=state != "wait")
+    s += move_nav(y, mv, live=live, forward_enabled=False, back_enabled=True)
     y += 44
-    # The text-action line under the navigation: the comment on the left, the conditions on
-    # the right, so neither ever moves a button.
-    if state != "wait":
-        s += text(24, y + 30, "Add a comment", 14, 500, ACCENT)
-    if state == "arm":
-        s += text(W - 24, y + 30, "Keep as condition", 14, 500, ACCENT, "end")
+    if state == "wait":
+        s += text(24, y + 30, "If N15, your phone plays N16", 14, 400, INK)
+        s += text(W - 24, y + 30, "Cancel", 14, 500, ACCENT, "end")
     else:
-        s += text(W - 24 if state != "wait" else 24, y + 30, "2 conditions",
-                  14, 500, ACCENT, "end" if state != "wait" else "start")
+        s += text(24, y + 30, "Add a comment", 14, 500, ACCENT)
     y = action_row_y()
     bw = (W - 40 - 12) / 2
     s += button(20, y, bw, 48, "Skip")
-    if state == "arm":
-        s += button(20 + bw + 12, y, bw, 48, "Send O15", primary=True)
-    elif state == "kept":
-        s += send_two_line(20 + bw + 12, y, bw, 48, "Send O15", "+ 2 conditions")
-    else:
+    if state == "wait":
         s += text(20 + bw + 12 + bw / 2, y + 29, "Waiting for opponent", 15, 400, INK2, "middle")
+    else:
+        s += send_two_line(20 + bw + 12, y, bw, 48, "Send O15", "then N16 if N15")
     return s + "</svg>"
 
 
-def screen_conditions_sheet():
-    """The conditions sheet over the board (scrim): every kept line, each removable."""
-    s = screen_board_conditions("kept")[:-len("</svg>")]
-    s += f'<rect width="{W}" height="{H}" fill="#000000" opacity="0.32"/>'
-    top = 430
-    s += f'<rect x="0" y="{top}" width="{W}" height="{H - top + 20}" rx="24" fill="{BG}"/>'
-    s += f'<rect x="{W/2 - 16}" y="{top + 10}" width="32" height="4" rx="2" fill="{LINE}"/>'
-    s += text(20, top + 52, "Conditions with O15", 20, 600)
-    s += text(20, top + 76, "The server plays these for you. Any other reply", 13, 400, INK2)
-    s += text(20, top + 94, "comes back to you as usual.", 13, 400, INK2)
-    rows = [("If N15, play N16", None),
-            ("If N14, play M14", "then if M13, play L13")]
-    y = top + 112
-    for first, second in rows:
-        h = 56 if second is None else 76
-        s += text(20, y + 34, first, 16)
-        if second:
-            s += text(20, y + 56, second, 14, 400, INK2)
-        # Remove: a cross, the one control on the row.
-        cx, cy = W - 32, y + 29
-        s += (f'<line x1="{cx-6}" y1="{cy-6}" x2="{cx+6}" y2="{cy+6}" stroke="{INK2}" stroke-width="1.8"/>'
-              f'<line x1="{cx-6}" y1="{cy+6}" x2="{cx+6}" y2="{cy-6}" stroke="{INK2}" stroke-width="1.8"/>')
-        y += h
-        s += hairline(y)
-    s += text(20, y + 40, "Remove all", 15, 500, ACCENT)
-    return s + "</svg>"
-
-
-def screen_settings_conditions():
-    """Settings: the switch in its own group, off by default, with one line saying what it does."""
+def screen_settings_conditional():
+    """Settings: the switch in its own group, off by default, saying who plays the answer and
+    how late it can be."""
     s = frame_open() + status_bar()
     s += text(20, 88, "Settings", 26, 600)
     y = 120
@@ -698,14 +655,13 @@ def screen_settings_conditions():
     s += text(20, y, "Playing", 13, 500, INK2)
     y += 54
     s += text(20, y - 10, "Conditional moves", 16)
-    s += text(20, y + 12, "Answer the replies you expect before they", 13, 400, INK2)
-    s += text(20, y + 30, "come. The server plays your answer.", 13, 400, INK2)
+    for i, line in enumerate(("Send a move with your answer to the reply",
+                              "you expect. Your phone plays the answer",
+                              "when it next checks, within about 15 min",
+                              "while it is on and online.")):
+        s += text(20, y + 12 + 18 * i, line, 13, 400, INK2)
     s += switch(W - 20, y + 4)
-    s += hairline(y + 46)
-    y += 46
-    # A server that cannot keep conditions says so here, once, instead of on every board.
-    s += server_dot(24, y + 30, DGS)
-    s += text(36, y + 34, "Dragon Go Server: on the website only", 13, 400, INK2)
+    s += hairline(y + 82)
     return s + bottom_nav("Settings") + "</svg>"
 
 
@@ -730,11 +686,9 @@ screens.update({
     "09-board-comment": screen_board_comment(),
     "09b-send-with-comment": screen_board_comment(writing=True),
     "09c-send-failed": screen_board_send_failed(),
-    "10-conditions-keep": screen_board_conditions("arm"),
-    "10b-conditions-send": screen_board_conditions("kept"),
-    "10c-conditions-sheet": screen_conditions_sheet(),
-    "10d-conditions-waiting": screen_board_conditions("wait"),
-    "10e-settings-conditional-moves": screen_settings_conditions(),
+    "10-conditional-send": screen_board_conditional("send"),
+    "10b-conditional-waiting": screen_board_conditional("wait"),
+    "10c-settings-conditional-moves": screen_settings_conditional(),
 })
 use_palette(DARK)
 screens.update({
