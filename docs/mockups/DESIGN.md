@@ -135,10 +135,13 @@ Use tabular figures for time and move counts so columns don't jitter.
 
 ## Layout rules
 
-- **Bottom navigation**: 80dp, two items in the MVP (Games, Settings). Active item in
-  `accent`, others in `ink2`. Icons are simple geometry (two stones / a ring with a dot).
-  Not on an open game: the board screen is a detail of the Games tab, left with the back
-  gesture, and needs the height more than a way to Settings.
+- **No bottom navigation** (December 2026; an 80dp Games / Settings bar before). The games
+  list is the home screen. Its tab row ends in the **account button**: the user's own
+  player icon, 30dp in a 48dp tap target; signed in to both servers, the two icons at 20dp
+  overlap, the second ringed 2dp in `surface`. A 12dp `urgent` dot with a `surface` ring at
+  its top end marks a server that signed the user out. It opens **Settings**, a detail of
+  the list like an open game: a back arrow (drawn, `ink`, 48dp target) before the title,
+  and the back gesture.
 - **Screen padding**: 20dp horizontal for everything except the board.
 - **On/off settings are Material switches** (November 2026), at the end of the row, the
   whole row the tap target and read by TalkBack as one switch: Android's own control, in
@@ -245,7 +248,7 @@ Use tabular figures for time and move counts so columns don't jitter.
   time over "to move", or, for a finished game, the outcome over the rating change, the outcome
   split in two — "Won" over "by resignation" — so the right side has three lines like the
   left and a long outcome never squeezes the name) → board →
-  event line → move-navigation row → action row → flexible space. No bottom nav.
+  event line → move-navigation row → action row → flexible space.
 - **Event line**: one 24dp slot under the board for what happened at the cursor that leaves
   no stone — "You passed", "kaya_r resigned", "nori_88 ran out of time". The height is
   reserved whether or not there is anything to say, so scrubbing never shifts the navigation
@@ -454,7 +457,7 @@ Use tabular figures for time and move counts so columns don't jitter.
   no undo window after it (dropped in October 2026: leaving the app inside the window made
   the move fail). Its place at the bottom edge is the guard against a slip. The board steps
   on to the next game at once and the move goes to the server straight away. A move that
-  fails is reported on one line above the bottom bar, wherever the user is by then — "E6 to
+  fails is reported on one line at the bottom of the screen, wherever the user is by then — "E6 to
   mkvtl wasn't sent" in `ink`, "Open" in `accent` — until that game is opened, where the
   move is back on the board. Flat: a hairline above, the surface below, no card or shadow,
   and in the layout rather than over it, so it never covers the next game's Send. See
