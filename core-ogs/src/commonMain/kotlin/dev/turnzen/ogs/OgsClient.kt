@@ -77,7 +77,10 @@ class OgsClient(
         /** The overview answers two lists at once; the games screen asks for both together. */
         private const val OVERVIEW_REUSE_MILLIS = 5_000L
 
-        /** Finished games are filtered to correspondence, so ask for more than will be shown. */
+        /**
+         * Finished games are filtered to correspondence, so ask for more than will be shown:
+         * at least this many, three times the limit for a longer list, at most OGS's 100.
+         */
         private const val FINISHED_PAGE = 50
 
         /** Running games read for their opponents' icons; more than anyone plays at once. */
@@ -280,7 +283,10 @@ class OgsClient(
         val me = myId()
         val page =
             api(
-                "/api/v1/players/$me/games/?ended__isnull=false&ordering=-ended&page_size=$FINISHED_PAGE",
+                "/api/v1/players/$me/games/?ended__isnull=false&ordering=-ended&page_size=${(limit * 3).coerceIn(
+                    FINISHED_PAGE,
+                    100,
+                )}",
             )
         val entries =
             page

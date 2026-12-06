@@ -357,11 +357,25 @@ def account_button(cx, cy, attention=False):
     return s
 
 
+def messages_button(cx, cy, unread=2):
+    """The way to Messages, before the account button: an envelope in ink2, and the unread
+    messages from players as an accent pill at its top end."""
+    s = (f'<rect x="{cx - 9}" y="{cy - 6}" width="18" height="12" rx="2" fill="none" '
+         f'stroke="{INK2}" stroke-width="1.6"/>'
+         f'<path d="M{cx - 9} {cy - 6} L{cx} {cy + 1} L{cx + 9} {cy - 6}" fill="none" '
+         f'stroke="{INK2}" stroke-width="1.6" stroke-linejoin="round"/>')
+    if unread:
+        s += f'<circle cx="{cx + 10}" cy="{cy - 9}" r="9" fill="{BG}"/>'
+        s += f'<circle cx="{cx + 10}" cy="{cy - 9}" r="7" fill="{ACCENT}"/>'
+        s += text(cx + 10, cy - 5.5, str(unread), 10, 600, ON_ACCENT, "middle")
+    return s
+
+
 def games_tabs(y, counts=("3", "7")):
     s = ""
     tabs = [("Your turn", counts[0]), ("All games", counts[1]), ("Finished", None)]
-    # The account button takes the row's last 56: the tabs share what is left.
-    tw = (W - 20 - 56) / 3
+    # The messages and account buttons take the row's last 104: the tabs share what is left.
+    tw = (W - 20 - 104) / 3
     for i, (label, count) in enumerate(tabs):
         cx = 20 + tw * i + tw / 2
         col = ACCENT if i == 0 else INK2
@@ -370,7 +384,7 @@ def games_tabs(y, counts=("3", "7")):
             s += text(cx + 38, y, count, 13, 400, col, "middle")
     s += f'<rect x="20" y="{y + 12}" width="{W - 20}" height="2" fill="{LINE}"/>'
     s += f'<rect x="20" y="{y + 12}" width="{tw}" height="2" fill="{ACCENT}"/>'
-    return s + account_button(W - 32, y - 5)
+    return s + messages_button(W - 80, y - 5) + account_button(W - 32, y - 5)
 
 
 def player_tint(key):
@@ -673,6 +687,46 @@ def screen_settings_conditional():
     return s + "</svg>"
 
 
+def screen_messages():
+    """The Messages screen: back arrow and title, three tabs, and the players' messages, an
+    unread one in bold with an accent dot; "Load older" under the last row."""
+    s = frame_open() + status_bar()
+    y = 80
+    s += (f'<path d="M24 {y} H40 M24 {y} L31 {y - 7} M24 {y} L31 {y + 7}" fill="none" '
+          f'stroke="{INK}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>')
+    s += text(56, y + 9, "Messages", 26, 600)
+    ty = 136
+    tabs = [("Players", "2", ACCENT), ("Server", "1", INK2), ("Sent", None, INK2)]
+    tw = (W - 40) / 3
+    for i, (label, count, col) in enumerate(tabs):
+        cx = 20 + tw * i + tw / 2
+        s += text(cx - (6 if count else 0), ty, label, 14, 500 if i == 0 else 400, col, "middle")
+        if count:
+            s += text(cx + 30, ty, count, 13, 400, ACCENT if i == 0 else INK2, "middle")
+    s += f'<rect x="20" y="{ty + 12}" width="{W - 40}" height="2" fill="{LINE}"/>'
+    s += f'<rect x="20" y="{ty + 12}" width="{tw}" height="2" fill="{ACCENT}"/>'
+    rows = [
+        ("kito", "Game invitation · Fancy a quick 13x13?", "5 h", True),
+        ("mkvtl", "Our game · Thanks for the game! I'll be…", "1 d", True),
+        ("hana_go", "Rematch? · Same time next week?", "12 d", False),
+        ("mkvtl", "About our game · Good luck in the league!", "16 d", False),
+        ("kito", "Re: Komi · Agreed, 6.5 it is.", "22 d", False),
+    ]
+    y = 160
+    for name, line, when, unread in rows:
+        s += server_bar(8, y + 16, 40, DGS)
+        s += player_icon(38, y + 36, name, picture=False)
+        s += text(68, y + 30, name, 16, 700 if unread else 400)
+        if unread:
+            s += f'<circle cx="{W - 20 - len(when) * 7 - 12}" cy="{y + 25}" r="4" fill="{ACCENT}"/>'
+        s += text(W - 20, y + 30, when, 13, 400, INK2, "end")
+        s += text(68, y + 51, line, 13, 400, INK2)
+        y += 72
+        s += hairline(y)
+    s += button(W / 2 - 100, y + 24, 200, 44, "Load older")
+    return s + "</svg>"
+
+
 screens = {
     "01-signin": screen_signin(),
     "02-games-your-move": screen_games(),
@@ -697,6 +751,7 @@ screens.update({
     "10-conditional-send": screen_board_conditional("send"),
     "10b-conditional-waiting": screen_board_conditional("wait"),
     "10c-settings-conditional-moves": screen_settings_conditional(),
+    "11-messages": screen_messages(),
 })
 use_palette(DARK)
 screens.update({

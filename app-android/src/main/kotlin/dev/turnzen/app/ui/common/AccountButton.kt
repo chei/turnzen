@@ -4,22 +4,31 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.turnzen.app.R
 import dev.turnzen.app.ui.theme.colors
 import dev.turnzen.goserver.ServerId
@@ -119,3 +128,74 @@ private fun iconShape(
 private val SINGLE = 30.dp
 private val PAIR = 20.dp
 private val RING = 2.dp
+
+/**
+ * The way to Messages, beside the account button: an envelope drawn from lines, and the
+ * number of unread messages from players on it — the ones that may want an answer. The
+ * server's own messages do not count: the games list already shows what they say.
+ */
+@Composable
+fun MessagesButton(
+    unread: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val label =
+        if (unread > 0) {
+            stringResource(R.string.messages_button_unread, unread)
+        } else {
+            stringResource(R.string.messages_button)
+        }
+    val ink2 = colors.ink2
+    Box(
+        modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(24.dp)) {
+            val stroke = 1.6.dp.toPx()
+            val left = size.width * 0.12f
+            val right = size.width * 0.88f
+            val top = size.height * 0.24f
+            val bottom = size.height * 0.76f
+            drawRoundRect(
+                ink2,
+                topLeft = Offset(left, top),
+                size = Size(right - left, bottom - top),
+                cornerRadius = CornerRadius(2.dp.toPx()),
+                style = Stroke(stroke),
+            )
+            val fold =
+                Path().apply {
+                    moveTo(left, top)
+                    lineTo(size.width / 2, size.height * 0.52f)
+                    lineTo(right, top)
+                }
+            drawPath(fold, ink2, style = Stroke(stroke, join = StrokeJoin.Round))
+        }
+        if (unread > 0) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 6.dp, end = 4.dp)
+                    .background(colors.surface, CircleShape)
+                    .padding(2.dp)
+                    .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+                    .background(colors.accent, CircleShape)
+                    .padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (unread > 99) "99+" else unread.toString(),
+                    color = colors.onAccent,
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+    }
+}

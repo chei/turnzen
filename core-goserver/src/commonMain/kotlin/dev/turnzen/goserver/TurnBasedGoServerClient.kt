@@ -187,6 +187,24 @@ interface TurnBasedGoServerClient {
      */
     suspend fun newMessages(): List<InboxMessage> = emptyList()
 
+    /** True for a server with a mailbox: [messages] and the acts on a message work. */
+    val hasMessages: Boolean get() = false
+
+    /**
+     * [limit] messages of [folder], newest first, from the [offset]th on — read or not, for a
+     * mailbox screen to page through. Reading changes nothing on the server, as with
+     * [newMessages]; opening one is marked with [dismissMessage].
+     */
+    suspend fun messages(
+        folder: MessageFolder,
+        offset: Int,
+        limit: Int,
+    ): MessagePage = MessagePage(emptyList(), hasMore = false)
+
+    /** Puts a message back on the new pile, as if it had not been read. */
+    suspend fun markMessageUnread(id: MessageId): Unit =
+        throw UnsupportedOperationException("$serverName has no messages")
+
     /**
      * Takes a message off the new pile, on the server too, so the server's website agrees
      * that it has been dealt with. Not possible for one that [InboxMessage.awaitsAnswer].

@@ -76,6 +76,48 @@ class GamesStoreTest {
             assertNull(store.nextFinishedAfter(GameId(DEMO_SERVER, "demo-19")))
         }
 
+    /** An archive of [size] games, the newest first, made from the demo's first finished game. */
+    private class LongArchive(
+        private val fake: FakeTurnBasedGoServerClient,
+        private val size: Int,
+    ) : TurnBasedGoServerClient by fake {
+        override suspend fun myFinishedGames(limit: Int): List<GameSummary> {
+            val model = fake.myFinishedGames(1).single()
+            return (1..size).take(limit).map { n ->
+                model.copy(
+                    id = GameId(model.id.server, "old-$n"),
+                    lastMoveAt = model.lastMoveAt?.minus(kotlin.time.Duration.parse("${n}h")),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `load older lengthens the finished list fifteen at a time until the archive runs out`() =
+        runTest {
+            val session = sessionFor(LongArchive(FakeTurnBasedGoServerClient(latencyMillis = 0), size = 40))
+            session.signIn(Credentials("demo", "pw"))
+            val store = GamesStore(Accounts(listOf(session)))
+
+            store.refreshFinished()
+            assertEquals(15, store.finished.value!!.size)
+            assertTrue(store.finishedHasMore)
+
+            store.loadOlderFinished()
+            assertEquals(30, store.finished.value!!.size)
+            assertEquals(
+                "old-30",
+                store.finished.value!!
+                    .last()
+                    .id.value,
+            )
+            assertTrue(store.finishedHasMore)
+
+            store.loadOlderFinished()
+            assertEquals(40, store.finished.value!!.size)
+            assertFalse(store.finishedHasMore)
+        }
+
     @Test
     fun `the archive is fetched on its own and only when asked for`() =
         runTest {

@@ -27,7 +27,9 @@ import dev.turnzen.goserver.InvitationColor
 import dev.turnzen.goserver.InvitationSettings
 import dev.turnzen.goserver.LadderStanding
 import dev.turnzen.goserver.MessageAuthor
+import dev.turnzen.goserver.MessageFolder
 import dev.turnzen.goserver.MessageId
+import dev.turnzen.goserver.MessagePage
 import dev.turnzen.goserver.MessageTopic
 import dev.turnzen.goserver.MoveToken
 import dev.turnzen.goserver.Opponent
@@ -337,6 +339,43 @@ class FakeTurnBasedGoServerClient(
     private val inbox: MutableList<InboxMessage> =
         if (shareGames && !browserSignIn) demoMessages(serverId).toMutableList() else mutableListOf()
 
+    /** The messages already read, and the ones the user sent: the rest of the mailbox. */
+    private val readMail: MutableList<InboxMessage> =
+        if (shareGames && !browserSignIn) demoReadMessages(serverId).toMutableList() else mutableListOf()
+    private val sentMail: MutableList<InboxMessage> =
+        if (shareGames && !browserSignIn) demoSentMessages(serverId).toMutableList() else mutableListOf()
+
+    override val hasMessages: Boolean get() = !browserSignIn
+
+    override suspend fun messages(
+        folder: MessageFolder,
+        offset: Int,
+        limit: Int,
+    ): MessagePage {
+        delay(latencyMillis)
+        requireSession()
+        val all =
+            when (folder) {
+                MessageFolder.RECEIVED -> {
+                    inbox.map { it.copy(unread = true) } +
+                        readMail.map { it.copy(unread = false) }
+                }
+
+                MessageFolder.SENT -> {
+                    sentMail.toList()
+                }
+            }.sortedByDescending { it.sentAt }
+        return MessagePage(all.drop(offset).take(limit), hasMore = offset + limit < all.size)
+    }
+
+    override suspend fun markMessageUnread(id: MessageId) {
+        delay(latencyMillis)
+        requireSession()
+        val message = readMail.firstOrNull { it.id == id } ?: return
+        readMail.remove(message)
+        inbox.add(0, message)
+    }
+
     /** Puts [message] in the mailbox, for a test. */
     fun deliver(message: InboxMessage) {
         inbox.add(0, message)
@@ -354,6 +393,7 @@ class FakeTurnBasedGoServerClient(
         val message = inbox.firstOrNull { it.id == id } ?: return
         if (message.awaitsAnswer) throw GoServerException.ServerError("move_msg", "$serverName kept the message")
         inbox.remove(message)
+        readMail.add(0, message)
     }
 
     override suspend fun replyToMessage(
@@ -362,8 +402,30 @@ class FakeTurnBasedGoServerClient(
     ) {
         delay(latencyMillis)
         requireSession()
-        inbox.removeAll { it.id == message.id }
+        file(message)
+        sentMail.add(0, sentBy(message, text))
     }
+
+    /** Off the new pile into the read messages, as answering one does on a real server. */
+    private fun file(message: InboxMessage) {
+        val held = inbox.firstOrNull { it.id == message.id } ?: return
+        inbox.remove(held)
+        readMail.add(0, held.copy(awaitsAnswer = false))
+    }
+
+    private fun sentBy(
+        message: InboxMessage,
+        text: String,
+    ) = InboxMessage(
+        id = MessageId(serverId, "demo-sent-${sentMail.size + 100}"),
+        from = MessageAuthor("1", user.handle, user.displayName, user.rank),
+        sentAt = Clock.System.now(),
+        subject = if (message.subject.startsWith("Re:")) message.subject else "Re: ${message.subject}",
+        text = text,
+        topic = MessageTopic.Conversation,
+        canReply = false,
+        to = message.from,
+    )
 
     override suspend fun answerInvitation(
         message: InboxMessage,
@@ -372,7 +434,8 @@ class FakeTurnBasedGoServerClient(
     ) {
         delay(latencyMillis)
         requireSession()
-        inbox.removeAll { it.id == message.id }
+        file(message)
+        if (!text.isNullOrBlank()) sentMail.add(0, sentBy(message, text))
         // An accepted invitation starts the game, as on a real server: it comes onto the
         // running list with the next refresh, which is how the demo shows a game just begun.
         val topic = message.topic as? MessageTopic.GameInvitation ?: return
@@ -842,6 +905,68 @@ class FakeTurnBasedGoServerClient(
                         round = 3,
                         roundCount = 5,
                     ),
+            )
+        }
+
+        /** Older, read messages, enough of them that the Messages screen has pages to load. */
+        fun demoReadMessages(server: ServerId): List<InboxMessage> {
+            val now = Clock.System.now()
+            val players =
+                listOf(
+                    MessageAuthor("22", "mkvtl", "Mika", "5k"),
+                    MessageAuthor("31", "kito", "Kito Sato", "7k"),
+                    MessageAuthor("44", "hana_go", null, "4k"),
+                )
+            return (1..60).map { n ->
+                val sentAt = now.minus((n * 2 + 10).days)
+                if (n % 3 == 0) {
+                    val from = players[n % players.size]
+                    InboxMessage(
+                        id = MessageId(server, "demo-old-$n"),
+                        from = from,
+                        sentAt = sentAt,
+                        subject = "About our game",
+                        text = "Message number $n from ${from.handle}. Good luck in the league!",
+                        topic = MessageTopic.Conversation,
+                        canReply = true,
+                    )
+                } else {
+                    InboxMessage(
+                        id = MessageId(server, "demo-old-$n"),
+                        from = null,
+                        sentAt = sentAt,
+                        subject = "Game result",
+                        text = "",
+                        topic = MessageTopic.GameEnded(GameId(server, "demo-old-game-$n")),
+                        canReply = false,
+                    )
+                }
+            }
+        }
+
+        fun demoSentMessages(server: ServerId): List<InboxMessage> {
+            val now = Clock.System.now()
+            return listOf(
+                InboxMessage(
+                    id = MessageId(server, "demo-sent-2"),
+                    from = MessageAuthor("1", "demo", "Demo User", "8k"),
+                    sentAt = now.minus(3.days),
+                    subject = "Re: About our game",
+                    text = "Thanks, you too!",
+                    topic = MessageTopic.Conversation,
+                    canReply = false,
+                    to = MessageAuthor("22", "mkvtl", "Mika", "5k"),
+                ),
+                InboxMessage(
+                    id = MessageId(server, "demo-sent-1"),
+                    from = MessageAuthor("1", "demo", "Demo User", "8k"),
+                    sentAt = now.minus(20.days),
+                    subject = "Re: Rematch?",
+                    text = "Sure, send me an invitation.",
+                    topic = MessageTopic.Conversation,
+                    canReply = false,
+                    to = MessageAuthor("44", "hana_go", null, "4k"),
+                ),
             )
         }
 

@@ -18,7 +18,9 @@ import dev.turnzen.goserver.GameSummary
 import dev.turnzen.goserver.GoServerException
 import dev.turnzen.goserver.InboxMessage
 import dev.turnzen.goserver.LadderStanding
+import dev.turnzen.goserver.MessageFolder
 import dev.turnzen.goserver.MessageId
+import dev.turnzen.goserver.MessagePage
 import dev.turnzen.goserver.MoveToken
 import dev.turnzen.goserver.ScoreState
 import dev.turnzen.goserver.ServerId
@@ -47,6 +49,10 @@ class DgsClient(
         private const val FOLDER_MAIN = 1
         private const val FOLDER_NEW = 2
         private const val FOLDER_REPLY = 3
+        private const val FOLDER_SENT = 5
+
+        /** The website's "All": every folder of received messages, read or not. */
+        private const val FOLDER_ALL_RECEIVED = 0
     }
 
     private val baseUrl = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
@@ -338,6 +344,51 @@ class DgsClient(
                 "with" to "user_id",
             ),
         )
+
+    override val hasMessages: Boolean get() = true
+
+    /**
+     * Paged with `limit` and `off`, as every QuickSuite list is; DGS answers `list_has_next`
+     * for whether a further page follows. 100 is the most it allows in one page.
+     */
+    override suspend fun messages(
+        folder: MessageFolder,
+        offset: Int,
+        limit: Int,
+    ): MessagePage =
+        DgsMessages.parsePage(
+            quickDo(
+                "obj" to "message",
+                "cmd" to "list",
+                "filter_folders" to
+                    when (folder) {
+                        MessageFolder.RECEIVED -> FOLDER_ALL_RECEIVED
+                        MessageFolder.SENT -> FOLDER_SENT
+                    }.toString(),
+                "limit" to limit.coerceIn(1, 100).toString(),
+                "off" to offset.coerceAtLeast(0).toString(),
+                "lstyle" to "json",
+                "with" to "user_id",
+            ),
+        )
+
+    /**
+     * Back into the New folder. The spec forbids only some folders as a target (Reply and
+     * Sent); New is where every unread message sits, so it is the one that means "unread".
+     */
+    override suspend fun markMessageUnread(id: MessageId) {
+        val answer =
+            quickDo(
+                method = HttpMethod.POST,
+                "obj" to "message",
+                "cmd" to "move_msg",
+                "mid" to id.value,
+                "folder" to FOLDER_NEW.toString(),
+            )
+        if ((answer.int("failure_count") ?: 0) > 0) {
+            throw GoServerException.ServerError("move_msg", "$serverName kept message ${id.value} in place")
+        }
+    }
 
     /** Into the main folder, where the website's own "mark as read" puts a message. */
     override suspend fun dismissMessage(id: MessageId) {

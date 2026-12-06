@@ -142,6 +142,14 @@ Use tabular figures for time and move counts so columns don't jitter.
   its top end marks a server that signed the user out. It opens **Settings**, a detail of
   the list like an open game: a back arrow (drawn, `ink`, 48dp target) before the title,
   and the back gesture.
+- **Messages button** (December 2026), just before the account button, only while a server
+  has a mailbox: an envelope drawn in `ink2` (1.6dp strokes, 24dp in a 48dp target). Unread
+  messages from players show as a pill at its top end: `accent`, white figures at 10sp,
+  "99+" past 99, ringed 2dp in `surface`. It opens **Messages**, a detail like Settings:
+  back arrow and title, then three tabs styled as the games tabs (Players, Server, Sent).
+  Rows are shaped like game rows; an unread one has a bold title and an 8dp `accent` dot
+  before its time. "Load older" is an outlined pill, 200dp, centred under the last row —
+  the same button closes the Finished tab.
 - **Screen padding**: 20dp horizontal for everything except the board.
 - **On/off settings are Material switches** (November 2026), at the end of the row, the
   whole row the tap target and read by TalkBack as one switch: Android's own control, in

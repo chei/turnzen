@@ -6,6 +6,8 @@ import dev.turnzen.app.data.MessagesStore
 import dev.turnzen.app.fake.FakeTurnBasedGoServerClient
 import dev.turnzen.app.ui.games.GamesViewModel
 import dev.turnzen.app.ui.messages.MessageWording
+import dev.turnzen.app.ui.messages.MessagesTab
+import dev.turnzen.app.ui.messages.MessagesViewModel
 import dev.turnzen.goserver.Credentials
 import dev.turnzen.goserver.GameId
 import dev.turnzen.goserver.GoServerException
@@ -124,29 +126,58 @@ class MessagesTest : MainDispatcherTest() {
         }
 
     @Test
-    fun `a dismissed message leaves at once, and comes back if the server refused`() =
+    fun `opening a message reads it, and a refusal leaves it unread`() =
         runTest(dispatcher) {
             val client = Refusing(demo())
             val session = sessionFor(client).also { it.signIn(Credentials("demo", "pw")) }
             val inbox = MessagesStore(Accounts(listOf(session)))
             inbox.refresh()
-            val first = inbox.messages.value.first()
+            val conversation = inbox.messages.value.single { it.topic == MessageTopic.Conversation }
             val count = inbox.messages.value.size
 
-            assertFailsWith<GoServerException.Unreachable> { inbox.dismiss(first) }
+            // Nothing the user asked for went wrong: no error, the message simply stays unread.
+            inbox.open(conversation)
             assertEquals(count, inbox.messages.value.size)
 
             client.refusing = false
-            inbox.dismiss(first)
+            inbox.open(conversation)
             assertEquals(count - 1, inbox.messages.value.size)
-            assertNull(inbox.message(first.id))
             // The server agrees: the next refresh does not bring it back.
             inbox.refresh()
-            assertNull(inbox.message(first.id))
+            assertTrue(inbox.messages.value.none { it.id == conversation.id })
+
+            inbox.markUnread(conversation)
+            assertTrue(inbox.messages.value.any { it.id == conversation.id })
+            inbox.refresh()
+            assertTrue(inbox.messages.value.any { it.id == conversation.id })
         }
 
     @Test
-    fun `the messages come with the games, and replying takes one off the list`() =
+    fun `an invitation waiting for its answer stays unread when opened`() =
+        runTest(dispatcher) {
+            val session = sessionFor(demo()).also { it.signIn(Credentials("demo", "pw")) }
+            val inbox = MessagesStore(Accounts(listOf(session)))
+            inbox.refresh()
+            val invitation = inbox.messages.value.single { it.topic is MessageTopic.GameInvitation }
+            inbox.open(invitation)
+            assertTrue(inbox.messages.value.any { it.id == invitation.id })
+        }
+
+    @Test
+    fun `opening a game reads the server's messages about it, and nothing else`() =
+        runTest(dispatcher) {
+            val session = sessionFor(demo()).also { it.signIn(Credentials("demo", "pw")) }
+            val inbox = MessagesStore(Accounts(listOf(session)))
+            inbox.refresh()
+            val count = inbox.messages.value.size
+
+            inbox.readAbout(GameId(dgs, "demo-13"))
+            assertEquals(count - 1, inbox.messages.value.size)
+            assertTrue(inbox.messages.value.none { it.topic is MessageTopic.LadderChallenge })
+        }
+
+    @Test
+    fun `a challenge explains its game's row, and the games list keeps no messages of its own`() =
         runTest(dispatcher) {
             val session = sessionFor(demo()).also { it.signIn(Credentials("demo", "pw")) }
             val accounts = Accounts(listOf(session))
@@ -155,26 +186,117 @@ class MessagesTest : MainDispatcherTest() {
 
             vm.refresh()
             advanceUntilIdle()
-            val rows = vm.state.value.messages
-            assertEquals(4, rows.size)
-            // Newest first, and the challenge leads to its game.
-            assertEquals("hana_go challenged you", rows.first().text.title)
-            assertEquals(GameId(dgs, "demo-13"), rows.first().game)
-            // The result message fetched the archive by itself, so it can say how it went.
-            assertEquals("You lost against tsuke_42", rows.last().text.title)
+            assertEquals(
+                "Challenge · Ladder #119 · you #7, hana_go #12",
+                vm.state.value.beginnings[GameId(dgs, "demo-13")],
+            )
+            assertEquals(1, vm.state.value.beginnings.size)
+        }
 
-            val conversation = rows.single { it.message.topic == MessageTopic.Conversation }
-            vm.openMessage(conversation.message.id)
+    @Test
+    fun `the Messages screen splits players from the server, pages, and reads on opening`() =
+        runTest(dispatcher) {
+            val session = sessionFor(demo()).also { it.signIn(Credentials("demo", "pw")) }
+            val accounts = Accounts(listOf(session))
+            val inbox = MessagesStore(accounts)
+            inbox.refresh()
+            val vm = MessagesViewModel(accounts, GamesStore(accounts), inbox)
+            backgroundScope.launch { vm.state.collect {} }
+
+            vm.onShown()
+            vm.onTabShown(MessagesTab.PLAYERS)
+            advanceUntilIdle()
+            // The demo holds 22 messages from players among 64: every page was needed to
+            // look for thirty, and there are no more.
+            val players = vm.state.value.list(MessagesTab.PLAYERS)
+            assertEquals(22, players.rows?.size)
+            assertTrue(players.rows!!.all { it.message.from != null })
+            assertEquals(false, players.hasMore)
+            assertEquals(2, vm.state.value.unreadFromPlayers)
+
+            vm.onTabShown(MessagesTab.SERVER)
+            advanceUntilIdle()
+            assertEquals(
+                42,
+                vm.state.value
+                    .list(MessagesTab.SERVER)
+                    .rows
+                    ?.size,
+            )
+
+            val conversation = players.rows!!.first { it.message.topic == MessageTopic.Conversation }
+            assertTrue(conversation.message.unread)
+            vm.open(conversation.message.id)
             advanceUntilIdle()
             assertNotNull(vm.state.value.openRow)
+            assertEquals(1, vm.state.value.unreadFromPlayers)
+            assertEquals(
+                false,
+                vm.state.value
+                    .list(MessagesTab.PLAYERS)
+                    .rows!!
+                    .first { it.message.id == conversation.message.id }
+                    .message.unread,
+            )
+
+            vm.markUnread(conversation.message.id)
+            advanceUntilIdle()
+            assertNull(vm.state.value.openMessage)
+            assertEquals(2, vm.state.value.unreadFromPlayers)
+
+            vm.onTabShown(MessagesTab.SENT)
+            advanceUntilIdle()
+            assertEquals(
+                2,
+                vm.state.value
+                    .list(MessagesTab.SENT)
+                    .rows
+                    ?.size,
+            )
+            assertEquals(
+                "To mkvtl",
+                vm.state.value
+                    .list(MessagesTab.SENT)
+                    .rows!!
+                    .first()
+                    .text.title,
+            )
+
+            vm.open(conversation.message.id)
             vm.reply(conversation.message.id, "Safe travels!")
             advanceUntilIdle()
-            assertNull(vm.state.value.openRow)
             assertNull(vm.state.value.openMessage)
-            assertEquals(3, vm.state.value.messages.size)
-            assertTrue(
-                vm.state.value.messages
-                    .none { it.message.id == conversation.message.id },
-            )
+            // The Sent folder starts again, with the reply at its head.
+            vm.onTabShown(MessagesTab.SENT)
+            advanceUntilIdle()
+            val sent =
+                vm.state.value
+                    .list(MessagesTab.SENT)
+                    .rows!!
+            assertEquals(3, sent.size)
+            assertEquals("Safe travels!", sent.first().message.text)
+        }
+
+    @Test
+    fun `load older brings thirty more of the tab's kind`() =
+        runTest(dispatcher) {
+            val session = sessionFor(demo()).also { it.signIn(Credentials("demo", "pw")) }
+            val accounts = Accounts(listOf(session))
+            val vm = MessagesViewModel(accounts, GamesStore(accounts), MessagesStore(accounts))
+            backgroundScope.launch { vm.state.collect {} }
+
+            vm.onShown()
+            vm.onTabShown(MessagesTab.SERVER)
+            advanceUntilIdle()
+            // One page of 50 held 33 of the server's: enough for the first thirty.
+            val first = vm.state.value.list(MessagesTab.SERVER)
+            assertEquals(33, first.rows?.size)
+            assertTrue(first.hasMore)
+
+            vm.loadOlder(MessagesTab.SERVER)
+            advanceUntilIdle()
+            val more = vm.state.value.list(MessagesTab.SERVER)
+            assertEquals(42, more.rows?.size)
+            assertEquals(false, more.hasMore)
         }
 }
