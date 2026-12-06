@@ -33,6 +33,7 @@
     <string name="games_empty_all_title">No running games</string>
     <string name="games_empty_finished_title">No finished games yet</string>
     <string name="games_move">move %1$d</string>
+    <string name="games_answer_ready">%1$s ready</string>
     <string name="games_scoring">scoring</string>
     <!-- A game on a board Turnzen does not draw (19x9, say): the row opens it on the web. -->
     <string name="games_on_the_web">on the web only</string>
@@ -187,6 +188,9 @@
     <string name="notify_channel_low_time">Time running low</string>
     <string name="notify_channel_signed_out">Signed out</string>
     <string name="notify_channel_messages">New messages</string>
+    <string name="notify_channel_answers">Answers played</string>
+    <string name="notify_answer_played">%1$s played against %2$s</string>
+    <string name="notify_answer_played_text">Your answer to %1$s</string>
     <string name="notify_messages_many">%1$d new messages</string>
     <string name="notify_your_move_one">Your move against %1$s</string>
     <string name="notify_your_move_many">Your move in %1$d games</string>
@@ -205,4 +209,15 @@
     <string name="messages_open_web">Open website</string>
     <string name="messages_accept">Accept</string>
     <string name="messages_decline">Decline</string>
+    <string name="board_send_then">then %1$s if %2$s</string>
+    <string name="board_send_then_more">then %1$s if %2$s, +%3$d more</string>
+    <string name="board_answer_waiting_phone">If %1$s, your phone plays %2$s</string>
+    <string name="board_answer_waiting_server">If %1$s, the server plays %2$s</string>
+    <string name="board_answer_cancel">Cancel</string>
+    <string name="board_answer_playing">Playing your answer…</string>
+    <string name="board_answer_played">Played from your conditional move</string>
+    <string name="board_not_expected">Not the reply you expected: your conditional move was dropped</string>
+    <string name="settings_group_playing">Playing</string>
+    <string name="settings_conditional_moves">Conditional moves</string>
+    <string name="settings_conditional_moves_text">With the cursor on your answer in a trial line, Send also arms it for the reply you expect. On OGS the server plays it. On DGS your phone does, when it next checks: within about 15 min while it is on and online. Switching this off cancels the answers waiting.</string>
 </resources>

@@ -1,8 +1,10 @@
 package dev.turnzen.ogs
 
+import dev.turnzen.game.ConditionalLine
 import dev.turnzen.game.Move
 import dev.turnzen.game.Point
 import dev.turnzen.game.sgf.SgfCoordinates
+import dev.turnzen.goserver.ConditionalKeeper
 import dev.turnzen.goserver.Credentials
 import dev.turnzen.goserver.GameComment
 import dev.turnzen.goserver.GameDetail
@@ -27,6 +29,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -360,6 +365,37 @@ class OgsClient(
             }
         }
         overview = null
+    }
+
+    /** OGS keeps conditional moves itself and plays them the moment the reply arrives. */
+    override val conditionalKeeper: ConditionalKeeper = ConditionalKeeper.SERVER
+
+    /**
+     * Sets the user's conditional moves in the game: `game/conditional_moves/set`, as OGS's own
+     * board library declares it — a tree rooted at a move number, `[null, {reply: [answer,
+     * {…}]}]` with SGF coordinates. Rooted at the move after the user's own ([ConditionalLine.armedAt]),
+     * or, to clear, at the game's current move with an empty tree.
+     *
+     * The server announces the tree it now holds as `game/<id>/conditional_moves`. That
+     * announcement is waited for only briefly: an error comes back as an error event, which
+     * fails the call, while silence is taken as the server having it.
+     */
+    override suspend fun setConditionalMoves(
+        id: GameId,
+        line: ConditionalLine?,
+    ) {
+        inGame(id, null) { gamedata ->
+            val root = line?.armedAt ?: gamedata.arr("moves")?.size ?: 0
+            send(
+                "game/conditional_moves/set",
+                buildJsonObject {
+                    put("game_id", JsonPrimitive(gameId))
+                    put("move_number", JsonPrimitive(root))
+                    put("conditional_moves", conditionalTree(line))
+                },
+            )
+            awaitEventWithin(CONDITIONAL_ECHO_MILLIS, "conditional_moves")
+        }
     }
 
     /**
@@ -708,3 +744,15 @@ class OgsClient(
             throw GoServerException.Unreachable("Couldn't reach $serverName", e)
         }
 }
+
+/** OGS's conditional-move tree for [line]: `[null, {reply: [answer, {next reply: …}]}]`; empty for null. */
+internal fun conditionalTree(line: ConditionalLine?): JsonArray {
+    var next: JsonObject = JsonObject(emptyMap())
+    line?.pairs?.reversed()?.forEach { (reply, answer) ->
+        val node = JsonArray(listOf(JsonPrimitive(SgfCoordinates.encode(answer)), next))
+        next = JsonObject(mapOf(SgfCoordinates.encode(reply) to node))
+    }
+    return JsonArray(listOf<JsonElement>(JsonNull, next))
+}
+
+private const val CONDITIONAL_ECHO_MILLIS = 5_000L

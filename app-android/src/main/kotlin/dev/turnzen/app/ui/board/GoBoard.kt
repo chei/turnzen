@@ -15,6 +15,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -117,6 +118,11 @@ fun GoBoard(
     enabled: Boolean = true,
     /** Non-null while the game is in scoring; see [ScoringOverlay]. */
     scoring: ScoringOverlay? = null,
+    /**
+     * Stones not on the board yet but expected or ready: a conditional answer's reply and the
+     * answer to it. Drawn as ghosts in a dashed accent ring, on empty points only.
+     */
+    ghosts: List<ColoredMove> = emptyList(),
     onTap: (Point) -> Unit = {},
     /** Whole moves crossed since the last call; positive walks towards the live position. */
     onScrub: ((Int) -> Unit)? = null,
@@ -193,6 +199,7 @@ fun GoBoard(
         BoardGrid(n, settings.showCoordinates, palette, Modifier.matchParentSize())
         Canvas(Modifier.matchParentSize().graphicsLayer()) {
             drawStones(position, trialMoves, settings, scoring, palette, textMeasurer)
+            drawGhosts(position, ghosts, palette)
         }
     }
 }
@@ -321,6 +328,28 @@ private fun DrawScope.drawStones(
             val dot = if (last.color == StoneColor.BLACK) palette.stoneWhite else palette.stoneBlack
             drawCircle(dot, radius * 0.28f, center(lastPoint))
         }
+    }
+}
+
+/** [ghosts] on the empty points of [position]: the stone faded, inside a dashed accent ring. */
+private fun DrawScope.drawGhosts(
+    position: Position,
+    ghosts: List<ColoredMove>,
+    palette: TurnzenColors,
+) {
+    if (ghosts.isEmpty()) return
+    val n = position.size
+    val cell = size.width / n
+    val off = cell / 2
+    val radius = cell * 0.46f
+    val dash = 2.5.dp.toPx()
+    val ring = Stroke(1.6.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash * 0.7f)))
+    for (ghost in ghosts) {
+        val point = ghost.point ?: continue
+        if (position.board[point] != null) continue
+        val c = Offset(off + point.col * cell, off + point.row * cell)
+        drawStone(c, radius, ghost.color, palette, alpha = DEAD_STONE_ALPHA)
+        drawCircle(palette.accent, radius + 1.dp.toPx(), c, style = ring)
     }
 }
 

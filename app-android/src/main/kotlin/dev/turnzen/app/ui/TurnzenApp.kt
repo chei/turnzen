@@ -279,6 +279,8 @@ private fun SignedInShell(container: AppContainer) {
                             games = container.games,
                             outbox = container.outbox,
                             ladders = container.ladders,
+                            answers = container.answers,
+                            conditionalOn = { container.settings.settings.value.conditionalMoves },
                             // The queue's next game, warmed while this one is on screen.
                             nextGame = { navigation.nextInQueue(game) },
                             onMoveSent = { sent -> navigation.advanceFrom(sent) },
@@ -299,7 +301,16 @@ private fun SignedInShell(container: AppContainer) {
             }
 
             tab == MainTab.GAMES -> {
-                val vm = viewModel { GamesViewModel(container.accounts, container.games, container.messages) }
+                val vm =
+                    viewModel {
+                        GamesViewModel(
+                            container.accounts,
+                            container.games,
+                            container.messages,
+                            container::afterGamesRefresh,
+                        )
+                    }
+                val conditional by container.answers.state.collectAsStateWithLifecycle()
                 screenStates.SaveableStateProvider("games") {
                     GamesScreen(
                         vm,
@@ -311,6 +322,7 @@ private fun SignedInShell(container: AppContainer) {
                         showRowColours = settings.rowColours,
                         messageToOpen = messageToOpen,
                         onMessageOpened = { messageToOpen = null },
+                        pendingAnswers = conditional.pending,
                     )
                 }
             }

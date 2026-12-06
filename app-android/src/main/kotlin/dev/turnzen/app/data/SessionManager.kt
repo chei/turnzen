@@ -1,5 +1,6 @@
 package dev.turnzen.app.data
 
+import dev.turnzen.goserver.ConditionalKeeper
 import dev.turnzen.goserver.Credentials
 import dev.turnzen.goserver.GameId
 import dev.turnzen.goserver.GoServerException
@@ -59,6 +60,10 @@ class SessionManager(
 
     val signInMethod: SignInMethod
         get() = client.signInMethod
+
+    /** Who keeps conditional answers for this server's games. */
+    val conditionalKeeper: ConditionalKeeper
+        get() = client.conditionalKeeper
 
     val isSignedIn: Boolean
         get() = _state.value is AuthState.SignedIn

@@ -72,6 +72,9 @@ class FakeTurnBasedGoServerClient(
     override val passwordDomain = if (browserSignIn) null else "www.dragongoserver.net"
     override val signInMethod: SignInMethod = if (browserSignIn) SignInMethod.BROWSER else SignInMethod.PASSWORD
 
+    /** The demo opponent's answer to every move sent: a pass, unless a test says otherwise. */
+    var opponentReply: (GameId) -> Move = { Move.Pass }
+
     private var signedIn = false
     private val user = SignedInUser("1", "demo", "Demo User", "8k")
 
@@ -210,7 +213,7 @@ class FakeTurnBasedGoServerClient(
         }
         g.record =
             g.record.copy(
-                moves = g.record.moves + ColoredMove(g.myColor, move) + ColoredMove(opponentColor, Move.Pass),
+                moves = g.record.moves + ColoredMove(g.myColor, move) + ColoredMove(opponentColor, opponentReply(id)),
             )
         g.moveId += 2
         g.lastMoveAt = Clock.System.now()

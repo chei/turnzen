@@ -144,6 +144,35 @@ internal class OgsRealtime(
         }
 
         /**
+         * The data of the next `game/<id>/<name>` event if one comes within [maxMillis], else
+         * null. For an answer the server may not send at all: unlike [awaitEvent], silence is
+         * not a lost connection here. A `game/<id>/error` event still fails the wait.
+         */
+        suspend fun awaitEventWithin(
+            maxMillis: Long,
+            vararg names: String,
+        ): JsonElement? {
+            val prefix = "game/$gameId/"
+            val deadline = TimeSource.Monotonic.markNow() + maxMillis.milliseconds
+            while (deadline.hasNotPassedNow()) {
+                val left = (-deadline.elapsedNow()).inWholeMilliseconds.coerceAtLeast(1)
+                // Not nextFrame(): its own timeout means "the server is gone".
+                val received = withTimeoutOrNull(left) { socket.incoming.receiveCatching() } ?: return null
+                val frame = parse(received.getOrNull() ?: return null)
+                val command = (frame.getOrNull(0) as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
+                if (!command.startsWith(prefix)) continue
+                val name = command.removePrefix(prefix)
+                val data = frame.getOrNull(1) ?: JsonNull
+                if (name == "error") {
+                    val message = (data as? JsonPrimitive)?.content ?: data.toString()
+                    throw GoServerException.MoveRejected(code = message, message = message)
+                }
+                if (name in names) return data
+            }
+            return null
+        }
+
+        /**
          * Reads on until the server has been quiet for a moment, or [maxMillis] have passed,
          * and returns [chat] as it then stands.
          *

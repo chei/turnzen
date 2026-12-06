@@ -127,6 +127,20 @@ fun SettingsScreen(
             }
         }
 
+        Group(stringResource(R.string.settings_group_playing)) {
+            ToggleRow(
+                stringResource(R.string.settings_conditional_moves),
+                settings.conditionalMoves,
+                viewModel::setConditionalMoves,
+            )
+            Text(
+                stringResource(R.string.settings_conditional_moves_text),
+                Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.ink2,
+            )
+        }
+
         Group(stringResource(R.string.settings_group_notifications)) {
             val notifications = settings.notifications
             ToggleRow(stringResource(R.string.settings_notify_your_move), notifications.yourMove) { on ->

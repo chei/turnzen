@@ -108,11 +108,14 @@ import dev.turnzen.app.ui.common.saveSgf
 import dev.turnzen.app.ui.common.sgfFile
 import dev.turnzen.app.ui.common.shareSgf
 import dev.turnzen.app.ui.theme.colors
+import dev.turnzen.game.ColoredMove
 import dev.turnzen.game.GameResult
+import dev.turnzen.game.Move
 import dev.turnzen.game.Position
 import dev.turnzen.game.ResultReason
 import dev.turnzen.game.StoneColor
 import dev.turnzen.goserver.CommentVisibility
+import dev.turnzen.goserver.ConditionalKeeper
 import dev.turnzen.goserver.GameComment
 import dev.turnzen.goserver.RemainingTime
 import dev.turnzen.goserver.ServerId
@@ -255,6 +258,21 @@ fun BoardScreen(
                     modifier = boardModifier,
                     trialMoves = state.trialMoves,
                     settings = boardSettings,
+                    // The reply an armed answer waits for, in the opponent's colour, and the
+                    // answer to it in the user's.
+                    ghosts =
+                        state.waitingAnswer
+                            ?.let { waiting ->
+                                val mine = state.headerSummary?.myColor
+                                if (mine == null) {
+                                    emptyList()
+                                } else {
+                                    listOf(
+                                        ColoredMove(mine.opposite, Move.Play(waiting.line.firstReply)),
+                                        ColoredMove(mine, Move.Play(waiting.line.firstAnswer)),
+                                    )
+                                }
+                            }.orEmpty(),
                     // No interaction with the placeholder grid until the real position loads.
                     enabled = !state.sending && !state.loading,
                     scoring =
@@ -342,6 +360,38 @@ fun BoardScreen(
 
             // The only feedback worth a line: a send that was rejected because the game moved
             // on and was reloaded. Appears just when it happens; costs no space otherwise.
+            // An armed answer: what it waits for, who plays it, and a way to take it back.
+            val waiting = state.waitingAnswer
+            if (state.playingAnswer) {
+                Text(
+                    stringResource(R.string.board_answer_playing),
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.ink2,
+                )
+            } else if (waiting != null) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(
+                            if (waiting.keeper == ConditionalKeeper.SERVER) {
+                                R.string.board_answer_waiting_server
+                            } else {
+                                R.string.board_answer_waiting_phone
+                            },
+                            waiting.replyLabel,
+                            waiting.answerLabel,
+                        ),
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.ink2,
+                    )
+                    TextAction(stringResource(R.string.board_answer_cancel), viewModel::cancelAnswer)
+                }
+            }
+
             state.notice?.let {
                 Text(
                     it,
@@ -490,6 +540,14 @@ fun BoardScreen(
                                 onClick = viewModel::send,
                                 primary = true,
                                 enabled = state.canSend,
+                                subtext =
+                                    state.sendDetail?.takeIf { !state.sending }?.let {
+                                        if (it.more > 0) {
+                                            stringResource(R.string.board_send_then_more, it.answer, it.reply, it.more)
+                                        } else {
+                                            stringResource(R.string.board_send_then, it.answer, it.reply)
+                                        }
+                                    },
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -651,6 +709,14 @@ private fun boardEventLabel(
     opponent: String,
 ): String =
     when (event.kind) {
+        BoardEventKind.ANSWER_PLAYED -> {
+            stringResource(R.string.board_answer_played)
+        }
+
+        BoardEventKind.NOT_EXPECTED -> {
+            stringResource(R.string.board_not_expected)
+        }
+
         BoardEventKind.PASS -> {
             if (isYou) {
                 stringResource(R.string.board_you_passed)

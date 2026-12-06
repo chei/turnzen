@@ -1,5 +1,6 @@
 package dev.turnzen.goserver
 
+import dev.turnzen.game.ConditionalLine
 import dev.turnzen.game.Move
 import dev.turnzen.game.Point
 
@@ -95,6 +96,24 @@ interface TurnBasedGoServerClient {
         move: Move,
         comment: String? = null,
     )
+
+    /**
+     * Who keeps and plays the user's conditional answers ([ConditionalLine]) for this server's
+     * games. [ConditionalKeeper.CLIENT], the default, means the server has nothing for them
+     * that this client can use, and the app plays the answers itself.
+     */
+    val conditionalKeeper: ConditionalKeeper
+        get() = ConditionalKeeper.CLIENT
+
+    /**
+     * For [ConditionalKeeper.SERVER]: hands [line] to the server, which then plays its answers
+     * itself as the opponent's replies come. Null clears whatever the user has standing in the
+     * game. Replaces what was there before.
+     */
+    suspend fun setConditionalMoves(
+        id: GameId,
+        line: ConditionalLine?,
+    ): Unit = throw UnsupportedOperationException("$serverName keeps no conditional moves")
 
     /**
      * Gives the game up. Irreversible on every server, so the caller is expected to have
@@ -219,6 +238,15 @@ interface TurnBasedGoServerClient {
     fun exportSession(): String?
 
     fun restoreSession(session: String)
+}
+
+/** Who keeps a game's conditional answers and plays them. */
+enum class ConditionalKeeper {
+    /** The app: it watches the game and sends each answer when the expected reply comes. */
+    CLIENT,
+
+    /** The server, which plays them the moment the reply arrives (OGS). */
+    SERVER,
 }
 
 /** How a server signs its users in. */
