@@ -1473,6 +1473,15 @@ partly so the project could grow beyond Go (see Naming).
     against the variation: while they match it (the user sent its first stone and the
     opponent answered with the reply it expected), the rest of it waits ahead of the new
     current position; once they differ, it is dropped.
+18. **Messages as a chat** — *an idea (December 2026), not decided*: show the exchange with
+    one player as a conversation, the way instant messaging does (their messages and the
+    user's in one thread, newest at the bottom, a reply field under it), rather than as
+    separate letters in Players and Sent. The owner finds instant messaging a pleasanter
+    experience than e-mail. Not simple to do well: DGS threads by reply (`thread`,
+    `message_prev`, `filter_answers`), not by person, so a conversation has to be put
+    together from both folders; subjects have no place in a chat; read state is per
+    message; and a player who replies with a new message instead of a reply starts a new
+    thread. Needs a design before any building.
 
 ### Explicitly out of scope for the MVP
 
