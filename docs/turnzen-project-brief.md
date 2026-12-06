@@ -1121,11 +1121,17 @@ partly so the project could grow beyond Go (see Naming).
 - **No Turnzen account.** The user signs in with their existing DGS credentials; the app
   offers no functionality without a DGS login in the first version. Link to DGS
   registration (opens in browser) for users without an account.
-- **Bottom navigation bar from the MVP onward**, with two destinations: **Games** and
-  **Settings**. Later destinations (Messages, Archive) slot into the same bar without
-  restructuring navigation. An open game hides it (October 2026): the board screen is a
-  detail of the Games tab, left with the back gesture, and in the scoring phase the bar's
-  80dp were what pushed the screen past the height of a phone.
+- **No navigation bar: the games list is the app, Settings a detail of it** (December 2026).
+  The games list's tab row ends in the user's own icon (both icons, overlapping, when signed
+  in to both servers); tapping it opens Settings as a full screen with a back arrow, left
+  with the back gesture like an open game. A dot in the urgent colour on the icon marks a
+  server that signed the user out. Until then a bottom bar (a navigation rail in landscape)
+  carried two tabs, Games and Settings, meant to take Messages and Archive later. Neither
+  came: the archive became the Finished tab and messages a block on "Your turn". Two tabs
+  for one main screen and a rarely visited settings page were 80dp of chrome on every
+  screen, and they made the two look like equals. Settings is mostly the accounts, so the
+  account icon says what is behind it better than a gear. A full Messages destination, if
+  it comes, is an icon with a count beside the account, not a bar.
 - **On every app start, fetch the "your move" game list immediately.** No manual step.
 - **"Try moves" is the default board behavior.** Tapping the board never sends anything to
   the server; it only places a local trial stone. The only way a move reaches the server
@@ -1461,8 +1467,8 @@ Decisions taken while building the MVP that refine or amend the sections above.
   the board sizing itself to the *short* edge. On a phone turned sideways that left the board
   small and the window scrolling, because the header, the navigation row, the action row and
   the bottom bar all came out of the short edge too. So a window wider than it is tall now
-  (a) moves the Games / Settings tabs from the bottom bar to a navigation rail on the left
-  edge, and (b) on the board screen, when a full-height board still leaves at least 220dp
+  (a) moved the Games / Settings tabs from the bottom bar to a navigation rail on the left
+  edge (both gone since December 2026, see above), and (b) on the board screen, when a full-height board still leaves at least 220dp
   beside it, puts the board on the left at the full height and the header, move navigation,
   comment and Skip / Send in a scrolling column to its right. The games list drops its wordmark
   title and, in a window wide enough for two 340dp rows, shows its games in two columns. A

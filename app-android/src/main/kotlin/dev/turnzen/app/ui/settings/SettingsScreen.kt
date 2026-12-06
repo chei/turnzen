@@ -7,6 +7,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -39,11 +41,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -66,6 +73,8 @@ fun SettingsScreen(
     games: GamesStore,
     browserSignInAvailable: Boolean,
     keepAwake: KeepAwake,
+    /** Back to the games list; the system back gesture does the same. */
+    onBack: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
@@ -97,11 +106,18 @@ fun SettingsScreen(
             .statusBarsPadding()
             .verticalScroll(rememberScrollState()),
     ) {
-        Text(
-            stringResource(R.string.settings_title),
-            style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
-        )
+        // A detail of the games list, as an open game is: a back arrow before the title.
+        Row(
+            Modifier.padding(start = 4.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BackArrow(onBack)
+            Text(
+                stringResource(R.string.settings_title),
+                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.padding(start = 4.dp),
+            )
+        }
 
         // The accounts are the sign-in screen's own panels: adding the second server, or
         // signing one out, looks exactly like signing in did.
@@ -405,5 +421,31 @@ private fun ToggleRow(
                     uncheckedBorderColor = colors.ink2,
                 ),
         )
+    }
+}
+
+/** A plain arrow drawn from lines, like the app's other icons; 48dp to tap. */
+@Composable
+private fun BackArrow(onClick: () -> Unit) {
+    val ink = colors.ink
+    val label = stringResource(R.string.settings_back)
+    Box(
+        Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(24.dp)) {
+            val stroke = 2.dp.toPx()
+            val y = size.height / 2
+            val left = size.width * 0.2f
+            val right = size.width * 0.8f
+            val head = size.width * 0.28f
+            drawLine(ink, Offset(left, y), Offset(right, y), stroke, StrokeCap.Round)
+            drawLine(ink, Offset(left, y), Offset(left + head, y - head), stroke, StrokeCap.Round)
+            drawLine(ink, Offset(left, y), Offset(left + head, y + head), stroke, StrokeCap.Round)
+        }
     }
 }

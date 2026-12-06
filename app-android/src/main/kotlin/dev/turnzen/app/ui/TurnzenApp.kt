@@ -6,15 +6,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -34,7 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.stringResource
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -42,16 +38,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.turnzen.app.AppContainer
-import dev.turnzen.app.R
 import dev.turnzen.app.data.AuthState
 import dev.turnzen.app.data.ThemeMode
 import dev.turnzen.app.notify.OpenRequest
 import dev.turnzen.app.ui.board.BoardScreen
 import dev.turnzen.app.ui.board.BoardViewModel
-import dev.turnzen.app.ui.common.MainTab
+import dev.turnzen.app.ui.common.AccountButton
 import dev.turnzen.app.ui.common.OutboxLine
-import dev.turnzen.app.ui.common.TurnzenBottomBar
-import dev.turnzen.app.ui.common.TurnzenNavRail
 import dev.turnzen.app.ui.games.GamesScreen
 import dev.turnzen.app.ui.games.GamesTab
 import dev.turnzen.app.ui.games.GamesViewModel
@@ -66,8 +59,9 @@ import dev.turnzen.goserver.ServerId
 
 /**
  * Root composable: decides between sign-in and the signed-in shell, and hosts the
- * hand-rolled navigation (two tabs plus an optional open game). Navigation-compose was
- * left out on purpose: three destinations do not justify a routing library yet.
+ * hand-rolled navigation: the games list, with an open game or Settings over it as a detail
+ * left with the back gesture. Navigation-compose was left out on purpose: three
+ * destinations do not justify a routing library yet.
  */
 @Composable
 fun TurnzenApp(container: AppContainer) {
@@ -169,7 +163,9 @@ private class ShellNavigation : ViewModel() {
 
 @Composable
 private fun SignedInShell(container: AppContainer) {
-    var tab by rememberSaveable { mutableStateOf(MainTab.GAMES) }
+    // Settings is a detail of the games list, reached from the account button at the end of
+    // its tab row (a bottom bar with a Games and a Settings tab until December 2026).
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
     // Which games tab is active. Lifted above the open-game boundary so it survives opening
     // and closing a game, and so Skip and auto-advance know which list to move through.
     var gamesTab by rememberSaveable { mutableStateOf(GamesTab.YOUR_TURN) }
@@ -206,31 +202,33 @@ private fun SignedInShell(container: AppContainer) {
         navigation.close = { openGameId = null }
     }
 
-    BackHandler(enabled = openGame != null) { openGameId = null }
+    BackHandler(enabled = openGame != null || settingsOpen) {
+        if (settingsOpen) settingsOpen = false else openGameId = null
+    }
 
     // A tapped notification: the game it names, the "Your turn" list, or the accounts.
     val openRequest by container.openRequests.collectAsStateWithLifecycle()
     LaunchedEffect(openRequest) {
         when (val request = openRequest ?: return@LaunchedEffect) {
             is OpenRequest.Game -> {
-                tab = MainTab.GAMES
+                settingsOpen = false
                 gamesTab = GamesTab.YOUR_TURN
                 openGameId = encodeGameId(request.id)
             }
 
             OpenRequest.YourTurn -> {
-                tab = MainTab.GAMES
+                settingsOpen = false
                 gamesTab = GamesTab.YOUR_TURN
                 openGameId = null
             }
 
             OpenRequest.Settings -> {
-                tab = MainTab.SETTINGS
+                settingsOpen = true
                 openGameId = null
             }
 
             is OpenRequest.Message -> {
-                tab = MainTab.GAMES
+                settingsOpen = false
                 gamesTab = GamesTab.YOUR_TURN
                 openGameId = null
                 messageToOpen = request.id
@@ -239,8 +237,7 @@ private fun SignedInShell(container: AppContainer) {
         container.openRequests.value = null
     }
 
-    // A window wider than it is tall — a phone turned sideways — takes the tabs to the side,
-    // so the short edge goes to the board instead of to the bottom bar.
+    // A window wider than it is tall: a phone turned sideways.
     val configuration = LocalConfiguration.current
     val wide = configuration.screenWidthDp > configuration.screenHeightDp
     // ...and the status bar goes too: in landscape its strip is height the board could use,
@@ -251,14 +248,18 @@ private fun SignedInShell(container: AppContainer) {
     // On an open game the navigation bar goes as well, so the board has the whole height.
     // A swipe in from the edge brings it back for a moment, as with the status bar, so a
     // stray swipe off the board does not leave the app.
-    HideSystemBars(statusBar = wide, navigationBar = wide && openGame != null && tab == MainTab.GAMES)
-    val gamesLabel = stringResource(R.string.nav_games)
-    val settingsLabel = stringResource(R.string.nav_settings)
+    val boardShown = openGame != null && !settingsOpen
+    HideSystemBars(statusBar = wide, navigationBar = wide && boardShown)
 
-    fun selectTab(selected: MainTab) {
-        if (selected == MainTab.GAMES && tab == MainTab.GAMES) openGameId = null
-        tab = selected
-    }
+    // The account button's icons and whether a server signed the user out.
+    val auth by container.accounts.states.collectAsStateWithLifecycle(
+        container.accounts.sessions.map { it.state.value },
+    )
+    val signedInUsers =
+        container.accounts.sessions.zip(auth).mapNotNull { (session, state) ->
+            (state as? AuthState.SignedIn)?.let { session.serverId to it.user }
+        }
+    val signedOutSomewhere = auth.any { it is AuthState.SignedOut && it.reason != null }
 
     // The screens below take turns in one slot, so each leaves the composition while another
     // is shown — and what they hold with rememberSaveable (the games list's scroll position
@@ -270,7 +271,21 @@ private fun SignedInShell(container: AppContainer) {
     val content: @Composable () -> Unit = {
         val game = openGame
         when {
-            game != null && tab == MainTab.GAMES -> {
+            settingsOpen -> {
+                val vm = viewModel { SettingsViewModel(container.settings) { container.notifier.allowed } }
+                screenStates.SaveableStateProvider("settings") {
+                    SettingsScreen(
+                        vm,
+                        container.accounts,
+                        container.games,
+                        container.ogsAvailable,
+                        container.keepAwake,
+                        onBack = { settingsOpen = false },
+                    )
+                }
+            }
+
+            game != null -> {
                 val vm =
                     viewModel(key = "board-${encodeGameId(game)}") {
                         BoardViewModel(
@@ -300,7 +315,7 @@ private fun SignedInShell(container: AppContainer) {
                 )
             }
 
-            tab == MainTab.GAMES -> {
+            else -> {
                 val vm =
                     viewModel {
                         GamesViewModel(
@@ -317,20 +332,21 @@ private fun SignedInShell(container: AppContainer) {
                         tab = gamesTab,
                         onTabChange = { gamesTab = it },
                         onOpenGame = { openGameId = encodeGameId(it) },
-                        onSignInAgain = { tab = MainTab.SETTINGS },
+                        onSignInAgain = { settingsOpen = true },
                         showPlayerIcons = settings.playerIcons,
                         showRowColours = settings.rowColours,
                         messageToOpen = messageToOpen,
                         onMessageOpened = { messageToOpen = null },
                         pendingAnswers = conditional.pending,
+                        account = {
+                            AccountButton(
+                                users = signedInUsers,
+                                needsAttention = signedOutSomewhere,
+                                showPictures = settings.playerIcons,
+                                onClick = { settingsOpen = true },
+                            )
+                        },
                     )
-                }
-            }
-
-            else -> {
-                val vm = viewModel { SettingsViewModel(container.settings) { container.notifier.allowed } }
-                screenStates.SaveableStateProvider("settings") {
-                    SettingsScreen(vm, container.accounts, container.games, container.ogsAvailable, container.keepAwake)
                 }
             }
         }
@@ -340,43 +356,27 @@ private fun SignedInShell(container: AppContainer) {
         OutboxLine(
             outbox = container.outbox,
             onOpen = { id ->
-                tab = MainTab.GAMES
+                settingsOpen = false
                 openGameId = encodeGameId(id)
             },
         )
     }
 
-    if (wide) {
-        Row(Modifier.fillMaxSize()) {
-            TurnzenNavRail(tab, ::selectTab, gamesLabel, settingsLabel)
-            Column(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    // The rail takes the start edge's insets; this side has the rest.
-                    .windowInsetsPadding(
-                        WindowInsets.navigationBars
-                            .union(WindowInsets.displayCutout)
-                            .only(WindowInsetsSides.End + WindowInsetsSides.Bottom),
-                    ),
-            ) {
-                Box(Modifier.weight(1f).fillMaxWidth()) { content() }
-                outboxLine()
-            }
-        }
-    } else {
-        Column(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f).fillMaxWidth()) { content() }
-            outboxLine()
-            // An open game is a detail of the Games tab, left with the back gesture, so the
-            // tabs give their 80dp to the board screen, which never has height to spare. The
-            // system navigation bar stays, and the content keeps clear of it instead.
-            if (openGame != null && tab == MainTab.GAMES) {
-                Box(Modifier.navigationBarsPadding())
-            } else {
-                TurnzenBottomBar(tab, ::selectTab, gamesLabel, settingsLabel)
-            }
-        }
+    // No navigation chrome of its own: the screens fill the window, and keep clear of the
+    // system bars and a camera cutout on the sides and at the bottom (each screen takes the
+    // status bar itself). On an open game the window's system bars may be hidden; their
+    // insets are then zero and this padding collapses with them.
+    Column(
+        Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(
+                WindowInsets.navigationBars
+                    .union(WindowInsets.displayCutout)
+                    .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+            ),
+    ) {
+        Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+        outboxLine()
     }
 }
 

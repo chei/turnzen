@@ -11,9 +11,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,7 +32,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -106,6 +107,8 @@ fun GamesScreen(
     onMessageOpened: () -> Unit = {},
     /** Conditional answers waiting, by game: a row whose answer is ready says so. */
     pendingAnswers: Map<GameId, PendingAnswer> = emptyMap(),
+    /** The way to Settings, at the end of the tab row: the shell's account button. */
+    account: @Composable () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -163,50 +166,69 @@ fun GamesScreen(
     val shownTab = GamesTab.entries[pagerState.targetPage]
 
     // No wordmark above the tabs: it cost a fifth of a landscape screen to repeat the name
-    // the launcher already showed, and the tabs say which list this is.
+    // the launcher already showed, and the tabs say which list this is. The account button
+    // at the row's end leads to Settings; the screen has no other chrome.
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         val accent = colors.accent
+        val line = colors.line
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
+                .height(IntrinsicSize.Min)
+                .padding(start = 20.dp, end = 8.dp)
                 .drawWithContent {
-                    drawContent()
-                    // Where the pager is, in pages, mid-swipe included: the underline slides
-                    // under the tabs with the finger, the way Material tabs do. Read while
-                    // drawing, so a swipe redraws this line rather than recomposing the row.
-                    val position =
-                        (pagerState.currentPage + pagerState.currentPageOffsetFraction)
-                            .coerceIn(0f, (GamesTab.entries.size - 1).toFloat())
-                    val tabWidth = size.width / GamesTab.entries.size
+                    // One hairline under the tabs and the button alike, the selected tab's
+                    // accent underline drawn over it.
                     val thickness = TAB_UNDERLINE.dp.toPx()
-                    drawRect(
-                        accent,
-                        topLeft = Offset(position * tabWidth, size.height - thickness),
-                        size = Size(tabWidth, thickness),
-                    )
+                    drawRect(line, topLeft = Offset(0f, size.height - thickness), size = Size(size.width, thickness))
+                    drawContent()
                 },
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            GamesTab(
-                label = stringResource(R.string.games_tab_your_turn),
-                count = state.yourTurn?.size,
-                selected = shownTab == GamesTab.YOUR_TURN,
-                onClick = { showTab(GamesTab.YOUR_TURN) },
-            )
-            GamesTab(
-                label = stringResource(R.string.games_tab_all),
-                count = state.allRunning?.size,
-                selected = shownTab == GamesTab.ALL,
-                onClick = { showTab(GamesTab.ALL) },
-            )
-            // No count: this tab shows the last few finished games rather than all of them,
-            // so any number next to it would count what happened to fit on the screen.
-            GamesTab(
-                label = stringResource(R.string.games_tab_finished),
-                count = null,
-                selected = shownTab == GamesTab.FINISHED,
-                onClick = { showTab(GamesTab.FINISHED) },
-            )
+            Row(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .drawWithContent {
+                        drawContent()
+                        // Where the pager is, in pages, mid-swipe included: the underline slides
+                        // under the tabs with the finger, the way Material tabs do. Read while
+                        // drawing, so a swipe redraws this line rather than recomposing the row.
+                        val position =
+                            (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                                .coerceIn(0f, (GamesTab.entries.size - 1).toFloat())
+                        val tabWidth = size.width / GamesTab.entries.size
+                        val thickness = TAB_UNDERLINE.dp.toPx()
+                        drawRect(
+                            accent,
+                            topLeft = Offset(position * tabWidth, size.height - thickness),
+                            size = Size(tabWidth, thickness),
+                        )
+                    },
+            ) {
+                GamesTab(
+                    label = stringResource(R.string.games_tab_your_turn),
+                    count = state.yourTurn?.size,
+                    selected = shownTab == GamesTab.YOUR_TURN,
+                    onClick = { showTab(GamesTab.YOUR_TURN) },
+                )
+                GamesTab(
+                    label = stringResource(R.string.games_tab_all),
+                    count = state.allRunning?.size,
+                    selected = shownTab == GamesTab.ALL,
+                    onClick = { showTab(GamesTab.ALL) },
+                )
+                // No count: this tab shows the last few finished games rather than all of them,
+                // so any number next to it would count what happened to fit on the screen.
+                GamesTab(
+                    label = stringResource(R.string.games_tab_finished),
+                    count = null,
+                    selected = shownTab == GamesTab.FINISHED,
+                    onClick = { showTab(GamesTab.FINISHED) },
+                )
+            }
+            Spacer(Modifier.width(4.dp))
+            account()
         }
 
         Box(Modifier.fillMaxSize()) {
@@ -490,7 +512,11 @@ private fun RowScope.GamesTab(
     onClick: () -> Unit,
 ) {
     val color = if (selected) colors.accent else colors.ink2
-    Column(Modifier.weight(1f).clickable(onClick = onClick)) {
+    // The hairline under the tab is the row's, drawn under the account button too.
+    Box(
+        Modifier.weight(1f).fillMaxHeight().clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
         Row(
             Modifier.fillMaxWidth().padding(vertical = 12.dp),
             horizontalArrangement = Arrangement.Center,
@@ -507,8 +533,6 @@ private fun RowScope.GamesTab(
                 Text(count.toString(), style = MaterialTheme.typography.bodyMedium, color = color)
             }
         }
-        // The selected tab's accent underline is drawn over this by the row, so it can slide.
-        HorizontalDivider(thickness = TAB_UNDERLINE.dp, color = colors.line)
     }
 }
 

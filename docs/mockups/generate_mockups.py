@@ -39,8 +39,6 @@ def use_palette(palette):
     globals().update(palette)
 
 STATUS_H = 44
-NAV_H = 80
-NAV_Y = H - NAV_H
 
 
 def esc(s):
@@ -73,19 +71,12 @@ def stone_icon(cx, cy, r, color):
     return f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{color}" stroke="{INK}" stroke-width="1"/>'
 
 
-def bottom_nav(active):
-    s = f'<rect x="0" y="{NAV_Y}" width="{W}" height="{NAV_H}" fill="{BG}"/>' + hairline(NAV_Y, 0, W)
-    items = [("Games", W * 0.25), ("Settings", W * 0.75)]
-    for label, cx in items:
-        col = ACCENT if label == active else INK2
-        if label == "Games":
-            s += f'<circle cx="{cx-6}" cy="{NAV_Y+30}" r="7" fill="{col}"/>'
-            s += f'<circle cx="{cx+7}" cy="{NAV_Y+24}" r="7" fill="none" stroke="{col}" stroke-width="1.6"/>'
-        else:
-            s += (f'<circle cx="{cx}" cy="{NAV_Y+27}" r="8" fill="none" stroke="{col}" stroke-width="1.6"/>'
-                  f'<circle cx="{cx}" cy="{NAV_Y+27}" r="2.5" fill="{col}"/>')
-        s += text(cx, NAV_Y + 55, label, 12, 500 if label == active else 400, col, "middle")
-    return s
+def settings_title():
+    """Settings is a detail of the games list: a back arrow before its title, no bottom bar."""
+    y = 80
+    s = (f'<path d="M24 {y} H40 M24 {y} L31 {y - 7} M24 {y} L31 {y + 7}" fill="none" '
+         f'stroke="{INK}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>')
+    return s + text(56, y + 9, "Settings", 26, 600)
 
 
 def button(x, y, w, h, label, primary=False, disabled=False):
@@ -250,14 +241,14 @@ def screen_games(empty=False, offline=False):
     if empty:
         s += stone_icon(W / 2, 370, 22, WHITE)
         s += text(W / 2, 430, "No games waiting for you", 17, 500, INK, "middle")
-        return s + bottom_nav("Games") + "</svg>"
+        return s + "</svg>"
     if offline:
         # Built like the empty state, not like an error: nothing is red, and the action
         # that resolves it is on screen. No icon — see DESIGN.md.
         s += text(W / 2, 400, "Can't reach Dragon Go Server", 17, 500, INK, "middle")
         s += text(W / 2, 424, "Check your connection and try again.", 14, 400, INK2, "middle")
         s += button(W / 2 - 90, 460, 180, 48, "Try again")
-        return s + bottom_nav("Games") + "</svg>"
+        return s + "</svg>"
     s += text(W - 20, 88, "3", 16, 500, INK2, "end")
     rows = [
         ("mkvtl", "7k", "19x19", "black", 87, "3 d 4 h", False, "18 min ago"),
@@ -272,7 +263,7 @@ def screen_games(empty=False, offline=False):
         s += text(W - 20, y + 46, "left", 13, 400, INK2, "end")
         y += 72
         s += hairline(y)
-    return s + bottom_nav("Games") + "</svg>"
+    return s + "</svg>"
 
 
 def action_row_y(above=0):
@@ -317,7 +308,7 @@ def switch(right, cy, on=True):
 
 def screen_settings():
     s = frame_open() + status_bar()
-    s += text(20, 88, "Settings", 26, 600)
+    s += settings_title()
     groups = [
         ("Account", [("Dragon Go Server", "csaba"), ("Server", "dragongoserver.net"), ("Sign out", None)]),
         ("Board", [("Coordinates", "On"), ("Mark last move", "On"), ("Number trial stones", "On")]),
@@ -337,7 +328,7 @@ def screen_settings():
                 s += text(W - 20, y, val, 15, 400, INK2, "end")
             s += hairline(y + 14)
         y += 48
-    return s + bottom_nav("Settings") + "</svg>"
+    return s + "</svg>"
 
 
 # ---- two servers (OGS support, designed September 2026) -------------------
@@ -350,19 +341,36 @@ def server_dot(cx, cy, color, r=4):
     return f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{color}"/>'
 
 
+def account_button(cx, cy, attention=False):
+    """The way to Settings at the end of the tab row: the user's own icons, OGS (a picture,
+    rounded square) and DGS (the initial, circle) overlapping when signed in to both, and an
+    urgent dot when a server signed the user out."""
+    s = f'<rect x="{cx - 15}" y="{cy - 15}" width="20" height="20" rx="4" fill="{LINE}"/>'
+    s += f'<rect x="{cx - 9}" y="{cy - 9}" width="6" height="6" fill="{INK2}"/>'
+    bg, fg = player_tint("dgs:csaba")
+    s += f'<circle cx="{cx + 5}" cy="{cy + 5}" r="12" fill="{BG}"/>'
+    s += f'<circle cx="{cx + 5}" cy="{cy + 5}" r="10" fill="{bg}"/>'
+    s += text(cx + 5, cy + 9, "C", 11, 600, fg, "middle")
+    if attention:
+        s += f'<circle cx="{cx + 14}" cy="{cy - 14}" r="6" fill="{BG}"/>'
+        s += f'<circle cx="{cx + 14}" cy="{cy - 14}" r="4" fill="{URGENT}"/>'
+    return s
+
+
 def games_tabs(y, counts=("3", "7")):
     s = ""
     tabs = [("Your turn", counts[0]), ("All games", counts[1]), ("Finished", None)]
-    tw = (W - 40) / 3
+    # The account button takes the row's last 56: the tabs share what is left.
+    tw = (W - 20 - 56) / 3
     for i, (label, count) in enumerate(tabs):
         cx = 20 + tw * i + tw / 2
         col = ACCENT if i == 0 else INK2
         s += text(cx - (6 if count else 0), y, label, 14, 500 if i == 0 else 400, col, "middle")
         if count:
             s += text(cx + 38, y, count, 13, 400, col, "middle")
-        s += (f'<rect x="{20 + tw * i}" y="{y + 12}" width="{tw}" height="2" '
-              f'fill="{ACCENT if i == 0 else LINE}"/>')
-    return s
+    s += f'<rect x="20" y="{y + 12}" width="{W - 20}" height="2" fill="{LINE}"/>'
+    s += f'<rect x="20" y="{y + 12}" width="{tw}" height="2" fill="{ACCENT}"/>'
+    return s + account_button(W - 32, y - 5)
 
 
 def player_tint(key):
@@ -422,7 +430,7 @@ def screen_games_two_servers():
         s += hairline(y)
     # One server did not answer: one quiet line, the other server's games stay.
     s += text(20, y + 34, "Online Go Server didn't answer · Try again", 13, 400, INK2)
-    return s + bottom_nav("Games") + "</svg>"
+    return s + "</svg>"
 
 
 def signin_panel(y, color, name, state, form=False, handle=None):
@@ -464,7 +472,7 @@ def screen_signin_two_servers(ogs_in=False, dgs_in=False):
 
 def screen_settings_two_servers():
     s = frame_open() + status_bar()
-    s += text(20, 88, "Settings", 26, 600)
+    s += settings_title()
     y = 120
     sections = [
         (OGS, "Online Go Server", [("Signed in as", "kiseido"), ("Open on the web", None), ("Sign out", None)]),
@@ -489,7 +497,7 @@ def screen_settings_two_servers():
                 s += text(W - 20, y, val, 15, 400, INK2, "end")
             s += hairline(y + 14)
         y += 44
-    return s + bottom_nav("Settings") + "</svg>"
+    return s + "</svg>"
 
 
 def screen_board_header_two_servers():
@@ -508,9 +516,9 @@ def screen_board_header_two_servers():
     return s + "</svg>"
 
 
-def outbox_line(message, action, bottom=NAV_Y):
-    """The line about the move that has just left, above the bottom bar (or, on an open game,
-    which has none, at the bottom edge): flat, a hairline over it."""
+def outbox_line(message, action, bottom=H):
+    """The line about the move that has just left, at the bottom edge of whatever screen the
+    user is on: flat, a hairline over it."""
     y = bottom - 44
     s = f'<rect x="0" y="{y}" width="{W}" height="44" fill="{BG}"/>' + hairline(y, 0, W)
     s += text(20, y + 27, message, 14)
@@ -567,7 +575,7 @@ def screen_board_send_failed():
     bw = (W - 40 - 12) / 2
     s += button(20, y, bw, 48, "Skip")
     s += button(20 + bw + 12, y, bw, 48, "Send", primary=True, disabled=True)
-    s += outbox_line("E6 to mkvtl wasn't sent", "Open", bottom=H)
+    s += outbox_line("E6 to mkvtl wasn't sent", "Open")
     return s + "</svg>"
 
 
@@ -642,7 +650,7 @@ def screen_settings_conditional():
     """Settings: the switch in its own group, off by default, saying who plays the answer and
     how late it can be."""
     s = frame_open() + status_bar()
-    s += text(20, 88, "Settings", 26, 600)
+    s += settings_title()
     y = 120
     s += text(20, y, "Board", 13, 500, INK2)
     y += 14
@@ -662,7 +670,7 @@ def screen_settings_conditional():
         s += text(20, y + 12 + 18 * i, line, 13, 400, INK2)
     s += switch(W - 20, y + 4)
     s += hairline(y + 82)
-    return s + bottom_nav("Settings") + "</svg>"
+    return s + "</svg>"
 
 
 screens = {
