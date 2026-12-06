@@ -1,5 +1,6 @@
 package dev.turnzen.ogs
 
+import dev.turnzen.game.ConditionalLine
 import dev.turnzen.game.Move
 import dev.turnzen.game.Point
 import dev.turnzen.game.StoneColor
@@ -445,6 +446,38 @@ class OgsClientTest {
             )
             assertTrue(socket.sent[2].contains("\"move\":\"dp\""))
             assertTrue(socket.sent[0].contains("\"jwt\":\"jwt-1\""))
+        }
+
+    @Test
+    fun `conditional moves go to the server as a tree rooted after the user's move`() =
+        runTest {
+            val socket = gameServer(moves = 73)
+            val line =
+                ConditionalLine(
+                    armedAt = 73,
+                    pairs = listOf(Point(13, 4) to Point(13, 3), Point(12, 3) to Point(11, 3)),
+                )
+            signedIn(realtimeHttp(), socket).setConditionalMoves(GameId(OgsClient.SERVER_ID, "7000001"), line)
+            val set =
+                socket.sent
+                    .map { OgsJson.json.parseToJsonElement(it) as JsonArray }
+                    .single { it[0].toString() == "\"game/conditional_moves/set\"" }[1] as JsonObject
+            assertEquals("73", set["move_number"].toString())
+            assertEquals("""[null,{"ne":["nd",{"md":["ld",{}]}]}]""", set["conditional_moves"].toString())
+            assertTrue(socket.sent.last().contains("game/disconnect"))
+        }
+
+    @Test
+    fun `clearing conditional moves sends an empty tree at the current move`() =
+        runTest {
+            val socket = gameServer(moves = 74)
+            signedIn(realtimeHttp(), socket).setConditionalMoves(GameId(OgsClient.SERVER_ID, "7000001"), null)
+            val set =
+                socket.sent
+                    .map { OgsJson.json.parseToJsonElement(it) as JsonArray }
+                    .single { it[0].toString() == "\"game/conditional_moves/set\"" }[1] as JsonObject
+            assertEquals("74", set["move_number"].toString())
+            assertEquals("[null,{}]", set["conditional_moves"].toString())
         }
 
     @Test

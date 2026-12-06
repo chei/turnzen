@@ -42,6 +42,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.turnzen.app.R
@@ -78,6 +79,8 @@ fun PillButton(
     modifier: Modifier = Modifier,
     primary: Boolean = false,
     enabled: Boolean = true,
+    /** A second, smaller line under [text]: what else the tap does. */
+    subtext: String? = null,
 ) {
     val background =
         when {
@@ -100,12 +103,31 @@ fun PillButton(
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = if (primary) FontWeight.Medium else FontWeight.Normal,
-            color = textColor,
-        )
+        if (subtext == null) {
+            Text(
+                text,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (primary) FontWeight.Medium else FontWeight.Normal,
+                color = textColor,
+            )
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (primary) FontWeight.Medium else FontWeight.Normal,
+                    color = textColor,
+                    maxLines = 1,
+                )
+                Text(
+                    subtext,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = textColor.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 

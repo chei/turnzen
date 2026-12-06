@@ -1,7 +1,9 @@
 package dev.turnzen.app.data
 
+import dev.turnzen.game.ConditionalLine
 import dev.turnzen.game.Move
 import dev.turnzen.game.TrialVariation
+import dev.turnzen.goserver.ConditionalKeeper
 import dev.turnzen.goserver.GameId
 import dev.turnzen.goserver.GoServerException
 import dev.turnzen.goserver.MoveToken
@@ -26,6 +28,16 @@ data class OutgoingMove(
     val opponent: String,
     /** The line on the board when it was sent, restored if the move comes back. */
     val trial: TrialVariation?,
+    /**
+     * Answers to arm once the move is in: the trial up to the cursor, when Send was tapped
+     * there with conditional moves on. Null for a plain move.
+     */
+    val conditions: ConditionalLine? = null,
+    /** The list's move number once this move is in; see [PendingAnswer.listNumber]. */
+    val listNumber: Int = moveNumber,
+    val boardSize: Int = 19,
+    /** How the cursor stood in the trial when sent, so a returned move restores it. */
+    val cursorDepth: Int = 1,
 )
 
 /**
@@ -57,6 +69,8 @@ class MoveOutbox(
     private val accounts: Accounts,
     private val games: GamesStore,
     private val scope: CoroutineScope,
+    /** Where answers sent with a move are armed; absent in tests that send plain moves. */
+    private val answers: ConditionalAnswers? = null,
 ) {
     private val _failed = MutableStateFlow<ReturnedMove?>(null)
     private val inFlight = MutableStateFlow<Set<GameId>>(emptySet())
@@ -71,8 +85,10 @@ class MoveOutbox(
         inFlight.update { it + id }
         scope.launch {
             try {
-                accounts.session(id.server).call { it.sendMove(id, move.token, move.move, move.comment) }
+                val session = accounts.session(id.server)
+                session.call { it.sendMove(id, move.token, move.move, move.comment) }
                 games.onMovePlayed(id, move.moveNumber)
+                move.conditions?.let { arm(session, move, it) }
             } catch (e: GoServerException) {
                 // "Not your turn" is not a bad move: the game moved on without us (the
                 // opponent played, or this player moved in another client), exactly as when
@@ -92,6 +108,37 @@ class MoveOutbox(
                 inFlight.update { it - id }
             }
         }
+    }
+
+    /**
+     * The move is in: arm its answers. Where the server keeps conditional moves (OGS) they
+     * are handed to it; if it will not take them, this app keeps them instead, so what the
+     * user saw on the Send button still happens.
+     */
+    private suspend fun arm(
+        session: SessionManager,
+        move: OutgoingMove,
+        line: ConditionalLine,
+    ) {
+        val answers = answers ?: return
+        var keeper = session.conditionalKeeper
+        if (keeper == ConditionalKeeper.SERVER) {
+            try {
+                session.call { it.setConditionalMoves(move.gameId, line) }
+            } catch (e: GoServerException) {
+                keeper = ConditionalKeeper.CLIENT
+            }
+        }
+        answers.arm(
+            PendingAnswer(
+                gameId = move.gameId,
+                line = line,
+                keeper = keeper,
+                listNumber = move.listNumber,
+                opponent = move.opponent,
+                boardSize = move.boardSize,
+            ),
+        )
     }
 
     /** True while [id]'s move is on the wire: the game is neither played nor not. */

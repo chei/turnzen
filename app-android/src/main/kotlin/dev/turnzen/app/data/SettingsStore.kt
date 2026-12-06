@@ -48,6 +48,11 @@ data class AppSettings(
     val playerIcons: Boolean = true,
     /** The background colours of games-list rows: a game just begun, just ended, in scoring. */
     val rowColours: Boolean = true,
+    /**
+     * Send may carry answers to the replies the user expects (see docs/conditional-moves.md).
+     * Off by default: off, Send sends one stone whatever the trial holds.
+     */
+    val conditionalMoves: Boolean = false,
 )
 
 /** The one setting the session layer needs; split out so it can be faked in tests. */
@@ -93,6 +98,7 @@ class SettingsStore internal constructor(
             .putString(KEY_CHECK_EVERY, next.notifications.checkEvery.name)
             .putBoolean(KEY_PLAYER_ICONS, next.playerIcons)
             .putBoolean(KEY_ROW_COLOURS, next.rowColours)
+            .putBoolean(KEY_CONDITIONAL_MOVES, next.conditionalMoves)
             .apply()
         _settings.value = next
     }
@@ -123,6 +129,7 @@ class SettingsStore internal constructor(
                 ),
             playerIcons = prefs.getBoolean(KEY_PLAYER_ICONS, true),
             rowColours = prefs.getBoolean(KEY_ROW_COLOURS, true),
+            conditionalMoves = prefs.getBoolean(KEY_CONDITIONAL_MOVES, false),
         )
 
     private companion object {
@@ -137,5 +144,6 @@ class SettingsStore internal constructor(
         const val KEY_CHECK_EVERY = "notify_check_every"
         const val KEY_PLAYER_ICONS = "player_icons"
         const val KEY_ROW_COLOURS = "row_colours"
+        const val KEY_CONDITIONAL_MOVES = "conditional_moves"
     }
 }

@@ -3,6 +3,7 @@ package dev.turnzen.app
 import android.content.Context
 import android.os.Build
 import dev.turnzen.app.data.Accounts
+import dev.turnzen.app.data.ConditionalAnswers
 import dev.turnzen.app.data.EncryptedCredentialStore
 import dev.turnzen.app.data.FileRecordCache
 import dev.turnzen.app.data.FixedServer
@@ -11,6 +12,8 @@ import dev.turnzen.app.data.GamesStore
 import dev.turnzen.app.data.LadderStore
 import dev.turnzen.app.data.MessagesStore
 import dev.turnzen.app.data.MoveOutbox
+import dev.turnzen.app.data.PlayedAnswer
+import dev.turnzen.app.data.PrefsConditionalStore
 import dev.turnzen.app.data.PrefsGameMarksStore
 import dev.turnzen.app.data.PrefsGamesCache
 import dev.turnzen.app.data.PrefsTournamentNames
@@ -29,6 +32,8 @@ import dev.turnzen.app.signin.ServiceKeepAwake
 import dev.turnzen.dgs.DgsClient
 import dev.turnzen.dgs.http.OkHttpTransport
 import dev.turnzen.dgs.http.TurnzenUserAgent
+import dev.turnzen.goserver.GoServerException
+import dev.turnzen.goserver.ServerId
 import dev.turnzen.goserver.TurnBasedGoServerClient
 import dev.turnzen.ogs.OgsClient
 import dev.turnzen.ogs.net.OkHttpOgs
@@ -137,8 +142,33 @@ class AppContainer(
     /** The new messages on every server, for the block above "Your turn". */
     val messages = MessagesStore(accounts) { seen -> watchState.updateMessages { MessageWatch.seen(it, seen) } }
 
+    /** Conditional answers armed with a move, and the one place that plays them. */
+    val answers = ConditionalAnswers(accounts, PrefsConditionalStore(appContext))
+
     /** Sent moves on their way to the server; app-wide, as the board they left is gone. */
-    val outbox = MoveOutbox(accounts, games, MainScope())
+    val outbox = MoveOutbox(accounts, games, MainScope(), answers)
+
+    /**
+     * After the games lists were refreshed on screen: plays the answers now due, without
+     * waiting for the background check, and drops those of games that are no longer running
+     * on a server that answered.
+     */
+    suspend fun afterGamesRefresh(failures: Map<ServerId, GoServerException>) {
+        if (!settings.settings.value.conditionalMoves) return
+        val running = games.allRunning.value ?: return
+        accounts.signedIn
+            .map { it.serverId }
+            .filter { it !in failures }
+            .forEach { server -> answers.prune(server, running.filter { it.id.server == server }) }
+        val turn = games.yourTurn.value ?: return
+        answers.playDue(turn).forEach(::onAnswerPlayed)
+    }
+
+    /** The app played an answer: say so, and take the game off the user's turn. */
+    fun onAnswerPlayed(played: PlayedAnswer) {
+        games.onMovePlayed(played.gameId, played.listNumber)
+        notifier.postAnswerPlayed(played)
+    }
 
     val turnCheck =
         TurnCheck(
@@ -149,6 +179,9 @@ class AppContainer(
             schedule = checkSchedule,
             inForeground = { inForeground },
             icon = { game -> if (settings.settings.value.playerIcons) notificationIcons.of(game) else null },
+            answers = answers,
+            conditionalOn = { settings.settings.value.conditionalMoves },
+            onAnswerPlayed = ::onAnswerPlayed,
         )
 
     /** Whether the app is on screen; kept by [TurnzenApplication]. */

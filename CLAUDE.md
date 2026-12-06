@@ -61,7 +61,10 @@ Rules that follow from this:
 ## Non-negotiables
 
 - **Tapping the board never sends anything to the server.** Only the explicit Send action
-  does, and it sends exactly the first stone of the current trial variation.
+  does, and it sends the first stone of the current trial variation. With Conditional moves
+  switched on, it also arms the answers up to the cursor, and the button names them. An
+  armed answer is the only thing Turnzen ever sends without a tap, and only under the rules
+  in `docs/conditional-moves.md`.
 - **Never copy code from DragonGoApp (AGPL-3.0), Sente (GPL-3.0), or the DGS server
   (AGPL-3.0).** They may be read for protocol understanding; describe behavior in prose
   and implement independently. This project is MIT and must stay clean.

@@ -272,9 +272,9 @@ for it.
   but its row opens the game on the web instead of the board.
 - Conditional moves and game chat exist on OGS (websocket `game/conditional_moves/set`,
   `game/chat`). The players' chat is read and written as of September 2026 — see
-  "Comments". Conditional moves are designed (December 2026) but not built. The phone plays the
-  answer, not the server: see [`conditional-moves.md`](conditional-moves.md), which also
-  covers what DGS has.
+  "Comments". Conditional moves are built (December 2026), behind a switch in Settings:
+  on OGS the server keeps and plays them, on DGS (which has nothing to set them with) the
+  phone does. See [`conditional-moves.md`](conditional-moves.md).
 
 ### Accounts and sign-in
 
@@ -1236,6 +1236,11 @@ partly so the project could grow beyond Go (see Naming).
   four-second undo window cost more than it saved: a user who left the app inside those
   seconds had the move sent just as Android froze or cut off the backgrounded process, so it
   regularly failed and came back as "wasn't sent".
+  **Conditional moves** (December 2026, Settings › Playing, off by default) widen this one
+  step: with the cursor on the user's own stone after the first (the 3rd, 5th, … of the
+  trial), Send still sends only the first stone, and also arms the stones up to the cursor
+  as answers to the replies expected, naming them on a second line ("then N16 if N15"). See
+  [`conditional-moves.md`](conditional-moves.md).
   **Pass** is a move like any other and takes the same path, but it does not hold a
   permanent place on the board: it lives in the game-info sheet, and is promoted into the
   action row's send slot exactly when the opponent has passed and no trial stone is armed.

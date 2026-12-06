@@ -2,17 +2,21 @@ package dev.turnzen.app.ui.board
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.turnzen.app.data.ConditionalAnswers
 import dev.turnzen.app.data.GamesStore
 import dev.turnzen.app.data.HeldScore
 import dev.turnzen.app.data.LadderStandings
 import dev.turnzen.app.data.MoveOutbox
 import dev.turnzen.app.data.OutgoingMove
+import dev.turnzen.app.data.PendingAnswer
 import dev.turnzen.app.data.ReturnedMove
 import dev.turnzen.app.data.SessionManager
 import dev.turnzen.app.ui.common.Formatting
 import dev.turnzen.app.ui.common.ServerProblem
 import dev.turnzen.app.ui.common.problemFor
 import dev.turnzen.game.ColoredMove
+import dev.turnzen.game.ConditionalLine
+import dev.turnzen.game.ConditionalResolution
 import dev.turnzen.game.Coordinates
 import dev.turnzen.game.DeadStones
 import dev.turnzen.game.GameResult
@@ -27,6 +31,7 @@ import dev.turnzen.game.ScoringRules
 import dev.turnzen.game.StoneColor
 import dev.turnzen.game.TrialOutcome
 import dev.turnzen.game.TrialVariation
+import dev.turnzen.goserver.ConditionalKeeper
 import dev.turnzen.goserver.GameComment
 import dev.turnzen.goserver.GameDetail
 import dev.turnzen.goserver.GameId
@@ -49,7 +54,18 @@ import kotlin.time.Instant
 enum class PendingConfirmation { PASS, RESIGN, SEND_MARKS, ACCEPT_SCORE }
 
 /** Something that happened in the game and left no stone on the board to show for it. */
-enum class BoardEventKind { PASS, RESIGNATION, TIMEOUT, FORFEIT }
+enum class BoardEventKind {
+    PASS,
+    RESIGNATION,
+    TIMEOUT,
+    FORFEIT,
+
+    /** The stone on show was played from the user's conditional answer, not by a tap. */
+    ANSWER_PLAYED,
+
+    /** The opponent's stone on show was not the reply the user had an answer ready for. */
+    NOT_EXPECTED,
+}
 
 /**
  * What happened at the position the board is showing, when it is something the board cannot
@@ -125,6 +141,13 @@ data class ScoringUiState(
         }
 }
 
+/** See [BoardUiState.sendDetail]. */
+data class SendDetail(
+    val answer: String,
+    val reply: String,
+    val more: Int,
+)
+
 /**
  * The board state is navigated by a single [cursor] over one timeline:
  *
@@ -188,6 +211,16 @@ data class BoardUiState(
      * dialog's own copy: cancelling leaves the draft as it was.
      */
     val confirmationComment: String = "",
+    /** Conditional moves are switched on: Send may carry answers (see docs/conditional-moves.md). */
+    val conditionalOn: Boolean = false,
+    /** The answer waiting in this game, if one was armed. */
+    val pendingAnswer: PendingAnswer? = null,
+    /** Move numbers of stones played from the user's conditional answers. */
+    val answerMarks: Set<Int> = emptySet(),
+    /** The move number of a reply that was not the one expected. */
+    val deviatedAt: Int? = null,
+    /** The answer that is due is being played right now (the board is locked meanwhile). */
+    val playingAnswer: Boolean = false,
 ) {
     /** The game is in scoring, so the board marks dead stones instead of trying moves. */
     val isScoring: Boolean
@@ -356,16 +389,59 @@ data class BoardUiState(
         }
 
     /**
+     * The answers Send would arm with the move: with conditional moves on, the trial up to the
+     * cursor when the cursor stands on one of the user's own stones after the first (the 3rd,
+     * 5th, …). Null otherwise, and for a plain move.
+     */
+    val conditionsToSend: ConditionalLine?
+        get() {
+            if (!conditionalOn || !isMyTurn || !trialFromCurrent) return null
+            val trial = trial ?: return null
+            return ConditionalLine.fromTrial(trial, cursor - trialStart, moveCount)
+        }
+
+    /**
+     * What the second line of the Send button names: the first answer, the reply it waits
+     * for, and how many more pairs follow ("then N16 if N15, +1 more").
+     */
+    val sendDetail: SendDetail?
+        get() {
+            val line = conditionsToSend ?: return null
+            val size = detail?.record?.boardSize ?: return null
+            return SendDetail(
+                answer = Coordinates.label(line.firstAnswer, size),
+                reply = Coordinates.label(line.firstReply, size),
+                more = line.pairs.size - 1,
+            )
+        }
+
+    /**
      * Send is armed only while viewing exactly one move past the current state, so a
      * multi-move exploration can never be sent by accident, and scrubbing back to the
-     * current state disarms it. The move sent is that single trial stone.
+     * current state disarms it. The move sent is that single trial stone. With conditional
+     * moves on it is armed on the user's own later stones too, and then also arms the answers
+     * up to there, which the button names ([sendDetail]).
      */
     val canSend: Boolean
-        get() = isMyTurn && trialFromCurrent && cursor == moveCount + 1 && !sending && !loading
+        get() =
+            isMyTurn && trialFromCurrent && (cursor == moveCount + 1 || conditionsToSend != null) &&
+                !sending && !loading && !playingAnswer
+
+    /**
+     * The answer waiting while the opponent is to move, shown on the current position: the
+     * expected reply and the answer as ghosts, and a line about them with Cancel.
+     */
+    val waitingAnswer: PendingAnswer?
+        get() {
+            val answer = pendingAnswer ?: return null
+            val summary = headerSummary ?: return null
+            if (summary.isFinished || summary.isMyTurn || replay?.moveCount != answer.line.armedAt) return null
+            return answer.takeIf { atCurrent }
+        }
 
     /** The board is live once a record is loaded: taps explore from wherever the cursor is. */
     val canPlace: Boolean
-        get() = !sending && !loading && replay != null && !showingScore
+        get() = !sending && !loading && replay != null && !showingScore && !playingAnswer
 
     /** Marking is the user's own business; only sending the marks needs their turn. */
     val canMark: Boolean
@@ -413,6 +489,8 @@ data class BoardUiState(
             if (played != null && played.move == Move.Pass) {
                 return BoardEvent(BoardEventKind.PASS, played.color)
             }
+            if (played != null && cursor in answerMarks) return BoardEvent(BoardEventKind.ANSWER_PLAYED, played.color)
+            if (played != null && cursor == deviatedAt) return BoardEvent(BoardEventKind.NOT_EXPECTED, played.color)
             return null
         }
 
@@ -463,6 +541,10 @@ class BoardViewModel(
     private val onGameEnded: () -> Unit = {},
     /** The wall clock, for how recently the board was last checked against the server. */
     private val now: () -> Instant = { Clock.System.now() },
+    /** Conditional answers armed with a move; absent where nobody arms any (tests). */
+    private val answers: ConditionalAnswers? = null,
+    /** Whether conditional moves are switched on. */
+    private val conditionalOn: () -> Boolean = { false },
     /** Last so that the common case — only this callback — can be a trailing lambda. */
     private val onMoveSent: (GameId) -> Unit,
 ) : ViewModel() {
@@ -481,6 +563,66 @@ class BoardViewModel(
     private var rechecking = false
 
     val state: StateFlow<BoardUiState> = _state.asStateFlow()
+
+    /** The move count at which a due answer was last tried from this board: once per position. */
+    private var answerTriedAt: Int? = null
+
+    init {
+        // What is known about this game's answers follows the store, wherever it changes:
+        // armed by the outbox, played by the background check, cancelled from here.
+        answers?.let { store ->
+            viewModelScope.launch {
+                store.state.collect { s ->
+                    _state.update {
+                        it.copy(
+                            pendingAnswer = s.pending[gameId],
+                            answerMarks = s.played[gameId].orEmpty(),
+                            deviatedAt = s.deviated[gameId],
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /** Cancels the answer waiting in this game; nothing was sent, so nothing to confirm. */
+    fun cancelAnswer() {
+        val store = answers ?: return
+        viewModelScope.launch {
+            try {
+                store.cancel(gameId)
+            } catch (e: GoServerException) {
+                _state.update { it.copy(problem = problemFor(e, session.serverName)) }
+            }
+        }
+    }
+
+    /**
+     * The board shows [detail]: bring the answers in line with it, and when one is due and this
+     * app keeps it, play it now rather than wait for the background check.
+     */
+    private fun reconcileAnswers(detail: GameDetail) {
+        val store = answers ?: return
+        val resolution = store.reconcile(gameId, detail.record) ?: return
+        if (resolution.state != ConditionalResolution.State.ANSWER_DUE || !conditionalOn()) return
+        if (store.pending(gameId)?.keeper != ConditionalKeeper.CLIENT) return
+        val at = detail.record.moves.size
+        if (answerTriedAt == at) return
+        answerTriedAt = at
+        _state.update { it.copy(playingAnswer = true) }
+        viewModelScope.launch {
+            val played =
+                try {
+                    store.playNow(gameId)
+                } finally {
+                    _state.update { it.copy(playingAnswer = false) }
+                }
+            if (played != null) {
+                games.onMovePlayed(gameId, played.listNumber)
+                load(force = true)
+            }
+        }
+    }
 
     /** For copy that names the server ("finish it on Dragon Go Server"). */
     val serverName: String
@@ -715,9 +857,10 @@ class BoardViewModel(
                     comments = detail.comments ?: current.comments,
                     writingComment = false,
                 )
-            shown.copy(scoring = score?.let { scoringShown(shown, it) })
+            shown.copy(scoring = score?.let { scoringShown(shown, it) }, conditionalOn = conditionalOn())
         }
         restore(back)
+        reconcileAnswers(detail)
         loadCommentsIfSeparate(detail)
         warmNext()
     }
@@ -739,7 +882,7 @@ class BoardViewModel(
             s.copy(
                 trial = trial ?: s.trial,
                 trialStart = s.moveCount,
-                cursor = if (trial != null) s.moveCount + 1 else s.cursor,
+                cursor = if (trial != null) s.moveCount + back.move.cursorDepth else s.cursor,
                 commentDraft = back.move.comment.orEmpty(),
                 problem = problemFor(back.error, session.serverName),
             )
@@ -1192,6 +1335,10 @@ class BoardViewModel(
                 label = (move as? Move.Play)?.let { Coordinates.label(it.point, size) },
                 opponent = detail.summary.opponent.handle,
                 trial = if (move is Move.Play) s.trial else null,
+                conditions = if (move is Move.Play) s.conditionsToSend else null,
+                listNumber = detail.summary.moveNumber + 1,
+                boardSize = size,
+                cursorDepth = if (move is Move.Play) (s.cursor - s.trialStart).coerceAtLeast(1) else 1,
             ),
         )
         _state.update {

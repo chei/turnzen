@@ -15,7 +15,10 @@ import androidx.work.workDataOf
 import dev.turnzen.app.TurnzenApplication
 import dev.turnzen.app.data.Accounts
 import dev.turnzen.app.data.AuthState
+import dev.turnzen.app.data.CheckInterval
+import dev.turnzen.app.data.ConditionalAnswers
 import dev.turnzen.app.data.NotificationSettings
+import dev.turnzen.app.data.PlayedAnswer
 import dev.turnzen.app.ui.messages.MessageWording
 import dev.turnzen.goserver.GameSummary
 import dev.turnzen.goserver.GoServerException
@@ -47,6 +50,12 @@ class TurnCheck(
     private val inForeground: () -> Boolean,
     /** The opponent's icon for a notification about one game; null when icons are off. */
     private val icon: suspend (GameSummary) -> Bitmap? = { null },
+    /** The armed conditional answers; absent where none are played (tests). */
+    private val answers: ConditionalAnswers? = null,
+    /** Whether conditional moves are switched on. */
+    private val conditionalOn: () -> Boolean = { false },
+    /** An answer has been played: say so, and take the game out of the user's turn. */
+    private val onAnswerPlayed: (PlayedAnswer) -> Unit = {},
 ) {
     private val lock = Mutex()
 
@@ -60,7 +69,9 @@ class TurnCheck(
 
     private suspend fun check(asLowTimeJob: Boolean) {
         val prefs = settings()
-        if (!prefs.anyOn) return
+        // Answers waiting to be played keep the check running with every notification off.
+        val playAnswers = answers != null && conditionalOn() && answers.anyForClient
+        if (!prefs.anyOn && !playAnswers) return
         // Started by WorkManager, the process has not restored its sessions yet.
         accounts.restore()
 
@@ -79,7 +90,16 @@ class TurnCheck(
                         }
                     }.awaitAll()
             }
-        val answered = answers.mapNotNull { (server, r) -> r.getOrNull()?.let { server to it } }.toMap()
+        var answered = answers.mapNotNull { (server, r) -> r.getOrNull()?.let { server to it } }.toMap()
+        if (playAnswers) {
+            // Before the notifications are decided: a game whose answer goes now is the
+            // opponent's move again, and must not be announced as the user's.
+            val played = this.answers!!.playDue(answered.values.flatten())
+            played.forEach(onAnswerPlayed)
+            val done = played.mapTo(HashSet()) { it.gameId }
+            answered = answered.mapValues { (_, games) -> games.filterNot { it.id in done } }
+        }
+        if (!prefs.anyOn) return
         // Switched off, this asks no server and only takes the notification down.
         checkMessages(prefs.messages, answered)
         // A session that has signed the user out says why; one the user signed out of does not.
@@ -209,8 +229,9 @@ class CheckSchedule(
     fun apply(
         settings: NotificationSettings,
         checkNow: Boolean = false,
+        answersWaiting: Boolean = false,
     ) {
-        if (!settings.anyOn) {
+        if (!settings.anyOn && !answersWaiting) {
             work.cancelUniqueWork(PERIODIC)
             work.cancelUniqueWork(LOW_TIME)
             work.cancelUniqueWork(NOW)
@@ -220,8 +241,11 @@ class CheckSchedule(
             PERIODIC,
             // Keeps the running schedule unless the interval changed.
             ExistingPeriodicWorkPolicy.UPDATE,
-            PeriodicWorkRequestBuilder<TurnCheckWorker>(settings.checkEvery.minutes, TimeUnit.MINUTES)
-                .setConstraints(constraints)
+            // An answer waiting to be played is checked for as often as Android allows.
+            PeriodicWorkRequestBuilder<TurnCheckWorker>(
+                if (answersWaiting) CheckInterval.MIN_15.minutes else settings.checkEvery.minutes,
+                TimeUnit.MINUTES,
+            ).setConstraints(constraints)
                 .build(),
         )
         if (checkNow) {

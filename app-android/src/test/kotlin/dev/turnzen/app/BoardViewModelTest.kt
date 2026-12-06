@@ -1,6 +1,8 @@
 package dev.turnzen.app
 
 import dev.turnzen.app.data.Accounts
+import dev.turnzen.app.data.ConditionalAnswers
+import dev.turnzen.app.data.ConditionalStore
 import dev.turnzen.app.data.FileRecordCache
 import dev.turnzen.app.data.GamesStore
 import dev.turnzen.app.data.MoveOutbox
@@ -11,6 +13,7 @@ import dev.turnzen.app.ui.board.BoardEvent
 import dev.turnzen.app.ui.board.BoardEventKind
 import dev.turnzen.app.ui.board.BoardViewModel
 import dev.turnzen.app.ui.board.PendingConfirmation
+import dev.turnzen.app.ui.board.SendDetail
 import dev.turnzen.app.ui.common.Formatting
 import dev.turnzen.game.ColoredMove
 import dev.turnzen.game.Coordinates
@@ -20,6 +23,7 @@ import dev.turnzen.game.Move
 import dev.turnzen.game.Point
 import dev.turnzen.game.ResultReason
 import dev.turnzen.game.StoneColor
+import dev.turnzen.goserver.ConditionalKeeper
 import dev.turnzen.goserver.Credentials
 import dev.turnzen.goserver.GameComment
 import dev.turnzen.goserver.GameDetail
@@ -73,6 +77,8 @@ class BoardViewModelTest : MainDispatcherTest() {
             kotlin.time.Clock.System
                 .now()
         },
+        /** Conditional moves switched on, with answers armed in [answers]. */
+        private val conditional: Boolean = false,
     ) {
         val store = InMemoryCredentialStore()
         val session = sessionFor(client, store)
@@ -88,7 +94,8 @@ class BoardViewModelTest : MainDispatcherTest() {
             )
 
         // Main is the test dispatcher, so sends run on virtual time.
-        val outbox = MoveOutbox(accounts, games, CoroutineScope(Dispatchers.Main))
+        val answers = ConditionalAnswers(accounts, ConditionalStore.InMemory())
+        val outbox = MoveOutbox(accounts, games, CoroutineScope(Dispatchers.Main), answers)
         val sent = ArrayList<GameId>()
         var ended = 0
         lateinit var vm: BoardViewModel
@@ -108,6 +115,8 @@ class BoardViewModelTest : MainDispatcherTest() {
                     outbox,
                     onGameEnded = { ended++ },
                     now = now,
+                    answers = answers,
+                    conditionalOn = { conditional },
                 ) { sent += it }
             vm.load()
         }
@@ -531,6 +540,55 @@ class BoardViewModelTest : MainDispatcherTest() {
             h.vm.toCurrent()
             assertFalse(h.vm.state.value.canSend)
             assertTrue(h.vm.state.value.hasTrial)
+        }
+
+    @Test
+    fun `with conditional moves on, Send on the user's later stone also arms the answer`() =
+        runTest(dispatcher) {
+            val client = FakeTurnBasedGoServerClient(latencyMillis = 0)
+            val h = Harness(client, conditional = true)
+            h.start(game)
+            advanceUntilIdle()
+
+            h.vm.onTap(Point(0, 0)) // A9, sent
+            h.vm.onTap(Point(1, 0)) // B9, the reply expected
+            h.vm.onTap(Point(0, 1)) // A8, the answer
+            val s = h.vm.state.value
+            assertTrue(s.canSend)
+            assertEquals("A9", s.sendLabel)
+            assertEquals(SendDetail(answer = "A8", reply = "B9", more = 0), s.sendDetail)
+
+            // On the opponent's stone there is no answer to arm, so nothing to send there.
+            h.vm.stepBack()
+            assertFalse(h.vm.state.value.canSend)
+            h.vm.stepForward()
+
+            h.vm.send()
+            advanceUntilIdle()
+            assertEquals(
+                Move.Play(Point(0, 0)),
+                client
+                    .game(game)
+                    .record.moves[12]
+                    .move,
+            )
+            val armed = assertNotNull(h.answers.pending(game))
+            assertEquals(ConditionalKeeper.CLIENT, armed.keeper)
+            assertEquals(13, armed.line.armedAt)
+            assertEquals(listOf(Point(1, 0) to Point(0, 1)), armed.line.pairs)
+        }
+
+    @Test
+    fun `with conditional moves off, three stones deep cannot be sent`() =
+        runTest(dispatcher) {
+            val h = Harness(FakeTurnBasedGoServerClient(latencyMillis = 0))
+            h.start(game)
+            advanceUntilIdle()
+            h.vm.onTap(Point(0, 0))
+            h.vm.onTap(Point(1, 0))
+            h.vm.onTap(Point(0, 1))
+            assertFalse(h.vm.state.value.canSend)
+            assertNull(h.vm.state.value.sendDetail)
         }
 
     @Test

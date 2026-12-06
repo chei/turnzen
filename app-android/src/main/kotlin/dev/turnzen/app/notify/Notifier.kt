@@ -15,6 +15,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import dev.turnzen.app.MainActivity
 import dev.turnzen.app.R
+import dev.turnzen.app.data.PlayedAnswer
 import dev.turnzen.app.ui.common.Formatting
 import dev.turnzen.app.ui.messages.MessageText
 import dev.turnzen.app.ui.theme.DarkColors
@@ -155,6 +156,13 @@ class Notifier(
                     context.getString(R.string.notify_channel_messages),
                     NotificationManager.IMPORTANCE_DEFAULT,
                 ),
+                // A move made in the user's name must not pass unnoticed, but it is not news
+                // to act on: no sound, no pop-up.
+                NotificationChannel(
+                    CHANNEL_ANSWERS,
+                    context.getString(R.string.notify_channel_answers),
+                    NotificationManager.IMPORTANCE_LOW,
+                ),
             ),
         )
     }
@@ -256,6 +264,23 @@ class Notifier(
     }
 
     fun cancelLowTime(id: GameId) = manager.cancel(lowTimeTag(id), ID_LOW_TIME)
+
+    /** "N16 played against mkvtl" / "Your answer to N15": the phone played a conditional answer. */
+    fun postAnswerPlayed(played: PlayedAnswer) {
+        val notification =
+            NotificationCompat
+                .Builder(context, CHANNEL_ANSWERS)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setColor(accent())
+                .setContentTitle(context.getString(R.string.notify_answer_played, played.answer, played.opponent))
+                .setContentText(context.getString(R.string.notify_answer_played_text, played.reply))
+                .setCategory(NotificationCompat.CATEGORY_STATUS)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setContentIntent(pending(OpenRequest.Game(played.gameId), played.gameId.hashCode() + 1))
+                .setAutoCancel(true)
+                .build()
+        post(ANSWER_TAG + played.gameId.server.value + ":" + played.gameId.value, ID_ANSWER, notification)
+    }
 
     /**
      * The new messages, worded as the block in the app words them ([texts], one per message,
@@ -386,12 +411,15 @@ class Notifier(
         const val CHANNEL_LOW_TIME = "low-time"
         const val CHANNEL_SIGNED_OUT = "signed-out"
         const val CHANNEL_MESSAGES = "messages"
+        const val CHANNEL_ANSWERS = "answers-played"
 
         // 1 is the sign-in keep-awake service's.
         const val ID_SUMMARY = 100
         const val ID_LOW_TIME = 101
         const val ID_SIGNED_OUT = 102
         const val ID_MESSAGES = 103
+        const val ID_ANSWER = 104
+        const val ANSWER_TAG = "answer:"
         const val LOW_TIME_TAG = "low-time:"
         const val SIGNED_OUT_TAG = "signed-out:"
     }

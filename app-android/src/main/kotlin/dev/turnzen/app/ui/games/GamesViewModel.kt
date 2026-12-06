@@ -163,6 +163,8 @@ class GamesViewModel(
     private val accounts: Accounts,
     private val store: GamesStore,
     private val inbox: MessagesStore = MessagesStore(accounts),
+    /** Run after every refresh of the running lists, with what failed (conditional answers). */
+    private val afterRefresh: suspend (Map<ServerId, GoServerException>) -> Unit = {},
 ) : ViewModel() {
     private val transient = MutableStateFlow(GamesUiState())
 
@@ -357,6 +359,7 @@ class GamesViewModel(
                 // that is down is already named by the games' own.
                 val messages = async { inbox.refresh() }
                 val failures = store.refresh()
+                afterRefresh(failures)
                 messages.await()
                 if (failures.size < accounts.signedIn.size) lastRefreshAt = System.nanoTime()
                 transient.update { it.copy(refreshing = false, problems = shownProblems(failures)) }

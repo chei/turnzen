@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.turnzen.app.R
+import dev.turnzen.app.data.PendingAnswer
 import dev.turnzen.app.ui.common.Formatting
 import dev.turnzen.app.ui.common.Hairline
 import dev.turnzen.app.ui.common.OutcomeLabel
@@ -103,6 +104,8 @@ fun GamesScreen(
     /** A message to open, as a tapped notification asked; [onMessageOpened] once it is. */
     messageToOpen: MessageId? = null,
     onMessageOpened: () -> Unit = {},
+    /** Conditional answers waiting, by game: a row whose answer is ready says so. */
+    pendingAnswers: Map<GameId, PendingAnswer> = emptyMap(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -226,6 +229,7 @@ fun GamesScreen(
                     onSignInAgain = onSignInAgain,
                     showPlayerIcons = showPlayerIcons,
                     showRowColours = showRowColours,
+                    pendingAnswers = pendingAnswers,
                 )
             }
             // A thin line under the tabs while a background refresh is out, so the list moving a
@@ -311,6 +315,7 @@ private fun GamesPage(
     onSignInAgain: () -> Unit,
     showPlayerIcons: Boolean,
     showRowColours: Boolean,
+    pendingAnswers: Map<GameId, PendingAnswer>,
 ) {
     val uriHandler = LocalUriHandler.current
     val games = state.listFor(tab)
@@ -439,6 +444,10 @@ private fun GamesPage(
                                     mark = state.markFor(tab, game),
                                     showColour = showRowColours,
                                     arrived = game.id in arrivals,
+                                    answerReady =
+                                        pendingAnswers[game.id]
+                                            ?.takeIf { it.waitingIn(game) }
+                                            ?.answerLabel,
                                     onArrivalShown = { viewModel.onArrivalShown(game.id) },
                                     onClick = {
                                         // A board Turnzen cannot draw opens where it can be played.
@@ -583,6 +592,8 @@ private fun GameRow(
     /** Off, the row keeps the page's colour whatever [mark] says; TalkBack still says it. */
     showColour: Boolean,
     arrived: Boolean,
+    /** "N16": a conditional answer waits in this game. */
+    answerReady: String?,
     onArrivalShown: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -644,7 +655,7 @@ private fun GameRow(
             // The server's mark sits in the margin, so the text keeps its column whether one
             // server is signed in or two.
             ServerBar(game.id.server, Modifier.align(Alignment.CenterStart).padding(start = 8.dp))
-            GameRowContent(game, showIcon)
+            GameRowContent(game, showIcon, answerReady)
         }
         Box(Modifier.padding(horizontal = 20.dp)) { Hairline() }
     }
@@ -654,6 +665,7 @@ private fun GameRow(
 private fun GameRowContent(
     game: GameSummary,
     showIcon: Boolean,
+    answerReady: String?,
 ) {
     Row(
         Modifier
@@ -675,7 +687,7 @@ private fun GameRowContent(
         // column of outcomes stays level down the list; a clock, always one line, is
         // centred against the two lines beside it.
         Row(Modifier.weight(1f)) {
-            GameRowText(game, Modifier.weight(1f).alignBy(FirstBaseline))
+            GameRowText(game, answerReady, Modifier.weight(1f).alignBy(FirstBaseline))
             Spacer(Modifier.width(12.dp))
             // A finished game has no clock to show; what it has instead is how it went.
             if (game.isFinished) {
@@ -694,6 +706,7 @@ private fun GameRowContent(
 @Composable
 private fun GameRowText(
     game: GameSummary,
+    answerReady: String?,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -733,6 +746,9 @@ private fun GameRowText(
                     // A game in scoring is not waiting for a move either, and
                     // saying "move 22" would send the user looking for one.
                     game.pendingAction == PendingAction.SCORE -> stringResource(R.string.games_scoring)
+
+                    // An answer waits to be played: that is the news about this game.
+                    answerReady != null -> stringResource(R.string.games_answer_ready, answerReady)
 
                     else -> stringResource(R.string.games_move, game.moveNumber)
                 }

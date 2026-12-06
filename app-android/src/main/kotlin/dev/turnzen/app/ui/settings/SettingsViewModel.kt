@@ -54,6 +54,8 @@ class SettingsViewModel(
 
     fun setRowColours(on: Boolean) = settingsStore.update { it.copy(rowColours = on) }
 
+    fun setConditionalMoves(on: Boolean) = settingsStore.update { it.copy(conditionalMoves = on) }
+
     fun updateNotifications(transform: (NotificationSettings) -> NotificationSettings) =
         settingsStore.update { it.copy(notifications = transform(it.notifications)) }
 
