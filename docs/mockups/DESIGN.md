@@ -391,6 +391,14 @@ Use tabular figures for time and move counts so columns don't jitter.
   headline stays, rather than leaving numbers on screen that refuse to add up.
 - **A game in scoring says so in the list**: the row reads "9x9, scoring, 40 min ago"
   rather than naming a move number that nobody is waiting for.
+- **Conditional moves** (designed December 2026, not built; the behaviour is in
+  `docs/conditional-moves.md`, mockups `10`–`10e`). A reply the user has an answer ready
+  for is drawn as a ghost of the opponent's stone (32% opacity, as for dead stones) inside a
+  dashed `accent` ring: a trial stone's ring, dashed because nothing stands there yet. "Keep as
+  condition" and "N conditions" are text actions on the right of the comment's line, never
+  buttons beside Send. With conditions kept, Send keeps its one label and gains a second,
+  smaller line in `on_accent` at 85% ("+ 2 conditions"), so the button still names
+  everything that leaves the phone.
 - **Game info sheet**: everything the server already told us that the board has no room for
   — both players with their rank, captures and *both* clocks (the header can only show the
   one that is running), then board size, handicap, komi, rules, rated, time system, weekend

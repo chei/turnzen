@@ -271,8 +271,9 @@ for it.
 - **Non-square boards** (OGS allows e.g. 19×9) are not supported: such a game is listed,
   but its row opens the game on the web instead of the board.
 - Conditional moves and game chat exist on OGS (websocket `game/conditional_moves/set`,
-  `game/chat`). Conditional moves are future work; the players' chat is read and written as
-  of September 2026 — see "Comments".
+  `game/chat`). The players' chat is read and written as of September 2026 — see
+  "Comments". Conditional moves are designed (December 2026) but not built: see
+  [`conditional-moves.md`](conditional-moves.md), which also covers what DGS has.
 
 ### Accounts and sign-in
 
