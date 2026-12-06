@@ -43,6 +43,25 @@ data class InboxMessage(
     val awaitsAnswer: Boolean = false,
     /** The message this one answers, when it is a reply. */
     val inReplyTo: MessageId? = null,
+    /** Not read yet: still on the new pile, which the server's front page lists. */
+    val unread: Boolean = false,
+    /** Who it went to, for a message the user sent; null when the server did not say. */
+    val to: MessageAuthor? = null,
+)
+
+/** Which of the user's mailboxes to read. */
+enum class MessageFolder {
+    /** Everything the user received, read or not, as the website's "All" folder lists it. */
+    RECEIVED,
+
+    /** What the user sent: replies, and the answers to invitations. */
+    SENT,
+}
+
+/** One stretch of a mailbox, newest first, and whether older messages follow it. */
+data class MessagePage(
+    val messages: List<InboxMessage>,
+    val hasMore: Boolean,
 )
 
 /** What a message is about, as far as the client could tell. */

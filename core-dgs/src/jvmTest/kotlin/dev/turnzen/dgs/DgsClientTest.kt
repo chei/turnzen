@@ -11,6 +11,7 @@ import dev.turnzen.game.StoneColor
 import dev.turnzen.goserver.Credentials
 import dev.turnzen.goserver.GameId
 import dev.turnzen.goserver.GoServerException
+import dev.turnzen.goserver.MessageFolder
 import dev.turnzen.goserver.MessageId
 import dev.turnzen.goserver.MoveToken
 import dev.turnzen.goserver.SignedInUser
@@ -19,6 +20,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -483,6 +485,60 @@ class DgsClientTest {
             assertEquals(HttpMethod.GET, list.method)
             assertTrue(list.url.contains("filter_folders=2%2C3"), list.url)
             assertTrue(list.has("limit=all") && list.has("lstyle=json") && list.has("with=user_id"), list.url)
+        }
+
+    @Test
+    fun `a mailbox page asks for its folder, limit and offset, and says whether more follow`() =
+        runTest {
+            val transport = transportWithHappyPath()
+            transport.routes.add(
+                0,
+                { r: HttpRequest -> r.has("obj=message") && r.has("cmd=list") && r.has("filter_folders=5") } to
+                    { _: HttpRequest -> ok(Fixtures.text("message_list_sent.json")) },
+            )
+            transport.routes.add(
+                0,
+                { r: HttpRequest -> r.has("obj=message") && r.has("cmd=list") && r.has("filter_folders=0") } to
+                    { _: HttpRequest -> ok(Fixtures.text("message_list.json")) },
+            )
+            val client = DgsClient(transport, "https://dgs.example.test")
+            client.signIn(Credentials("fakeuser", "secret"))
+
+            val received = client.messages(MessageFolder.RECEIVED, offset = 0, limit = 30)
+            assertEquals(8, received.messages.size)
+            assertFalse(received.hasMore)
+            val receivedList = transport.requests.last()
+            assertTrue(receivedList.has("limit=30") && receivedList.has("off=0"), receivedList.url)
+            // Only the New folder's rows are unread in the fixture.
+            assertEquals(listOf("9000008"), received.messages.filter { it.unread }.map { it.id.value })
+
+            val sent = client.messages(MessageFolder.SENT, offset = 30, limit = 2)
+            assertTrue(sent.hasMore)
+            assertTrue(transport.requests.last().has("off=30"))
+            val reply = sent.messages.first()
+            assertEquals("fakeuser", reply.from?.handle)
+            assertEquals("opp_a", reply.to?.handle)
+            assertFalse(reply.unread)
+            assertEquals("Well played \uD83D\uDC4D", sent.messages[1].text)
+        }
+
+    @Test
+    fun `marking unread moves the message back into the New folder`() =
+        runTest {
+            val transport = transportWithHappyPath()
+            transport.routes.add(
+                0,
+                { r: HttpRequest -> r.form["cmd"] == "move_msg" } to
+                    { _: HttpRequest -> ok(Fixtures.text("message_move_ok.json")) },
+            )
+            val client = DgsClient(transport, "https://dgs.example.test")
+            client.signIn(Credentials("fakeuser", "secret"))
+
+            client.markMessageUnread(MessageId(DgsClient.SERVER_ID, "9000006"))
+            val move = transport.requests.last()
+            assertEquals(HttpMethod.POST, move.method)
+            assertEquals("9000006", move.form["mid"])
+            assertEquals("2", move.form["folder"])
         }
 
     @Test

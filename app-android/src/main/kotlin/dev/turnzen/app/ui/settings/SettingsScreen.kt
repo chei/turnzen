@@ -61,6 +61,7 @@ import dev.turnzen.app.data.Accounts
 import dev.turnzen.app.data.CheckInterval
 import dev.turnzen.app.data.GamesStore
 import dev.turnzen.app.data.ThemeMode
+import dev.turnzen.app.ui.common.BackButton
 import dev.turnzen.app.ui.common.Hairline
 import dev.turnzen.app.ui.signin.AccountPanels
 import dev.turnzen.app.ui.signin.KeepAwake
@@ -111,7 +112,7 @@ fun SettingsScreen(
             Modifier.padding(start = 4.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            BackArrow(onBack)
+            BackButton(onBack)
             Text(
                 stringResource(R.string.settings_title),
                 style = MaterialTheme.typography.headlineMedium,
@@ -421,31 +422,5 @@ private fun ToggleRow(
                     uncheckedBorderColor = colors.ink2,
                 ),
         )
-    }
-}
-
-/** A plain arrow drawn from lines, like the app's other icons; 48dp to tap. */
-@Composable
-private fun BackArrow(onClick: () -> Unit) {
-    val ink = colors.ink
-    val label = stringResource(R.string.settings_back)
-    Box(
-        Modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(Modifier.size(24.dp)) {
-            val stroke = 2.dp.toPx()
-            val y = size.height / 2
-            val left = size.width * 0.2f
-            val right = size.width * 0.8f
-            val head = size.width * 0.28f
-            drawLine(ink, Offset(left, y), Offset(right, y), stroke, StrokeCap.Round)
-            drawLine(ink, Offset(left, y), Offset(left + head, y - head), stroke, StrokeCap.Round)
-            drawLine(ink, Offset(left, y), Offset(left + head, y + head), stroke, StrokeCap.Round)
-        }
     }
 }

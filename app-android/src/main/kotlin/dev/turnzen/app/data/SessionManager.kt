@@ -65,6 +65,10 @@ class SessionManager(
     val conditionalKeeper: ConditionalKeeper
         get() = client.conditionalKeeper
 
+    /** Whether the server has a mailbox: messages to list, open and answer. */
+    val hasMessages: Boolean
+        get() = client.hasMessages
+
     val isSignedIn: Boolean
         get() = _state.value is AuthState.SignedIn
 

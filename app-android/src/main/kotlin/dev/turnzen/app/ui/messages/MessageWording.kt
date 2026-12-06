@@ -168,6 +168,26 @@ object MessageWording {
         return MessageText(title, listOfNotNull(how, event?.label, rating).joinToString(" · ").ifEmpty { null }, event)
     }
 
+    /** A message the user sent: whom it went to, and what it said. */
+    fun sent(message: InboxMessage): MessageText =
+        MessageText(
+            title = message.to?.handle?.let { "To $it" } ?: message.subject.ifBlank { "Sent message" },
+            detail = conversationLine(message),
+        )
+
+    /**
+     * Why a game that has just begun is on the list, from the server's message about it: a
+     * ladder challenge, as its row's second line says it. Null for any other message.
+     */
+    fun beginning(
+        message: InboxMessage,
+        game: (GameId) -> GameSummary?,
+    ): String? {
+        if (message.from != null || message.topic !is MessageTopic.LadderChallenge) return null
+        val detail = describe(message, game).detail ?: return "Ladder challenge"
+        return "Challenge · $detail"
+    }
+
     /** "DGS Ladder (19x19)", or by number where no record ever gave the name: "Ladder #315". */
     private fun eventName(ref: TournamentRef): String =
         ref.name ?: if (ref.isLadder) "Ladder #${ref.id}" else "Tournament #${ref.id}"

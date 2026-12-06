@@ -11,6 +11,7 @@ import dev.turnzen.goserver.InvitationColor
 import dev.turnzen.goserver.InvitationSettings
 import dev.turnzen.goserver.MessageAuthor
 import dev.turnzen.goserver.MessageId
+import dev.turnzen.goserver.MessagePage
 import dev.turnzen.goserver.MessageTopic
 import kotlinx.serialization.json.JsonObject
 
@@ -48,21 +49,29 @@ internal object DgsMessages {
         }
     }
 
+    /** A page of a folder: its messages, and whether DGS has a further page (`list_has_next`). */
+    fun parsePage(envelope: JsonObject): MessagePage =
+        MessagePage(
+            parseList(envelope),
+            envelope.int("list_has_next") == 1,
+        )
+
+    private fun author(user: JsonObject?): MessageAuthor? =
+        user
+            ?.string("id")
+            ?.takeUnless { it.isBlank() || it == "0" }
+            ?.let { id ->
+                MessageAuthor(
+                    id = id,
+                    handle = user.string("handle") ?: "?",
+                    displayName = user.string("name")?.ifBlank { null },
+                    rank = DgsRatings.rank(user.string("rating")),
+                )
+            }
+
     fun parse(message: JsonObject): InboxMessage {
         val id = message.string("id") ?: throw GoServerException.Protocol("Message without id")
-        val sender = message.obj("user_from")
-        val from =
-            sender
-                ?.string("id")
-                ?.takeUnless { it.isBlank() || it == "0" }
-                ?.let { senderId ->
-                    MessageAuthor(
-                        id = senderId,
-                        handle = sender.string("handle") ?: "?",
-                        displayName = sender.string("name")?.ifBlank { null },
-                        rank = DgsRatings.rank(sender.string("rating")),
-                    )
-                }
+        val from = author(message.obj("user_from"))
         val subject = message.string("subject").orEmpty()
         val text = message.string("text").orEmpty()
         val previous = message.string("message_prev")?.takeUnless { it.isBlank() || it == "0" }
@@ -82,8 +91,13 @@ internal object DgsMessages {
             // 2 = needs a reply, 1 = has been replied to, 0 = none needed.
             awaitsAnswer = message.int("need_reply") == 2,
             inReplyTo = previous?.let { MessageId(DgsClient.SERVER_ID, it) },
+            // New and "New reply!" are the folders of messages not dealt with yet.
+            unread = message.obj("folder")?.int("id") in UNREAD_FOLDERS,
+            to = author(message.obj("user_to")),
         )
     }
+
+    private val UNREAD_FOLDERS = setOf(2, 3)
 
     private fun playerTopic(message: JsonObject): MessageTopic =
         when (message.string("type")?.uppercase()) {

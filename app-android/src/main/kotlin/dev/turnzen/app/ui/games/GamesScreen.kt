@@ -69,6 +69,7 @@ import dev.turnzen.app.data.PendingAnswer
 import dev.turnzen.app.ui.common.Formatting
 import dev.turnzen.app.ui.common.Hairline
 import dev.turnzen.app.ui.common.OutcomeLabel
+import dev.turnzen.app.ui.common.PillButton
 import dev.turnzen.app.ui.common.PlayerIcon
 import dev.turnzen.app.ui.common.ProblemMessage
 import dev.turnzen.app.ui.common.ProblemState
@@ -76,15 +77,10 @@ import dev.turnzen.app.ui.common.RemainingTimeLabel
 import dev.turnzen.app.ui.common.ServerBar
 import dev.turnzen.app.ui.common.StoneIcon
 import dev.turnzen.app.ui.common.scrollIndicator
-import dev.turnzen.app.ui.messages.GamesHeading
-import dev.turnzen.app.ui.messages.MessageListRow
-import dev.turnzen.app.ui.messages.MessageSheet
-import dev.turnzen.app.ui.messages.MessagesHeading
 import dev.turnzen.app.ui.theme.colors
 import dev.turnzen.game.StoneColor
 import dev.turnzen.goserver.GameId
 import dev.turnzen.goserver.GameSummary
-import dev.turnzen.goserver.MessageId
 import dev.turnzen.goserver.PendingAction
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -102,21 +98,12 @@ fun GamesScreen(
     showPlayerIcons: Boolean = true,
     /** The rows' background colours for games just begun, just ended, in scoring (a setting, on by default). */
     showRowColours: Boolean = true,
-    /** A message to open, as a tapped notification asked; [onMessageOpened] once it is. */
-    messageToOpen: MessageId? = null,
-    onMessageOpened: () -> Unit = {},
     /** Conditional answers waiting, by game: a row whose answer is ready says so. */
     pendingAnswers: Map<GameId, PendingAnswer> = emptyMap(),
-    /** The way to Settings, at the end of the tab row: the shell's account button. */
+    /** At the end of the tab row: the shell's ways to Messages and Settings. */
     account: @Composable () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-
-    LaunchedEffect(messageToOpen) {
-        // Opened by id: on a cold start the sheet appears once the refresh brings the message.
-        messageToOpen?.let(viewModel::openMessage)
-        if (messageToOpen != null) onMessageOpened()
-    }
 
     // Refresh every time the list is shown: on app start, on returning from a game, and on
     // resume after the app was in the background. Tied to the resumed state rather than to
@@ -175,7 +162,9 @@ fun GamesScreen(
             Modifier
                 .fillMaxWidth()
                 .height(IntrinsicSize.Min)
-                .padding(start = 20.dp, end = 8.dp)
+                // Narrower than the screen's 20dp: the tabs share the row with two buttons,
+                // and their labels are centred, so the edge is not where the eye lines up.
+                .padding(start = 12.dp, end = 4.dp)
                 .drawWithContent {
                     // One hairline under the tabs and the button alike, the selected tab's
                     // accent underline drawn over it.
@@ -227,7 +216,6 @@ fun GamesScreen(
                     onClick = { showTab(GamesTab.FINISHED) },
                 )
             }
-            Spacer(Modifier.width(4.dp))
             account()
         }
 
@@ -260,28 +248,6 @@ fun GamesScreen(
             // line coming and going never moves the list.
             RefreshLine(state.checkingFor(shownTab), Modifier.align(Alignment.TopCenter))
         }
-    }
-
-    // The open message, over whichever tab is showing.
-    state.openRow?.let { row ->
-        val uriHandler = LocalUriHandler.current
-        MessageSheet(
-            row = row,
-            serverName = viewModel.serverName(row.message.id.server),
-            busy = state.messageBusy,
-            error = state.messageError,
-            onOpenGame = { id ->
-                // Opening the game is what the message was for: it is dealt with.
-                viewModel.closeMessage()
-                viewModel.dismissMessage(row.message.id)
-                onOpenGame(id)
-            },
-            onOpenWeb = uriHandler::openUri,
-            onMarkRead = { viewModel.dismissMessage(row.message.id) },
-            onReply = { viewModel.reply(row.message.id, it) },
-            onAnswerInvitation = { accept, text -> viewModel.answerInvitation(row.message.id, accept, text) },
-            onClose = viewModel::closeMessage,
-        )
     }
 }
 
@@ -423,37 +389,13 @@ private fun GamesPage(
                             )
                         }
                     }
-                    // The new messages lead "Your turn", as on the DGS status page: they say
-                    // why a game has appeared in the list below, or gone from it.
-                    val messages = if (tab == GamesTab.YOUR_TURN) state.messages else emptyList()
-                    if (messages.isNotEmpty()) {
-                        item(span = fullLine, key = "messages-heading") { MessagesHeading(messages.size) }
-                        items(
-                            messages,
-                            key = { "message:${it.message.id.server.value}:${it.message.id.value}" },
-                            span = { fullLine() },
-                        ) { row ->
-                            MessageListRow(
-                                row = row,
-                                serverName = viewModel.serverName(row.message.id.server),
-                                showIcon = showPlayerIcons,
-                                onClick = { viewModel.openMessage(row.message.id) },
-                                modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
-                            )
-                        }
-                    }
-                    // Under the messages, a heading of the games' own, so the two kinds of row
-                    // (they are shaped alike) are not read as one list.
-                    if (messages.isNotEmpty() && !rows.isNullOrEmpty()) {
-                        item(span = fullLine, key = "games-heading") { GamesHeading() }
-                    }
                     when {
                         rows == null -> {
                             item(span = fullLine) { LoadingRow() }
                         }
 
                         rows.isEmpty() -> {
-                            item(span = fullLine) { EmptyState(tab, compact = messages.isNotEmpty()) }
+                            item(span = fullLine) { EmptyState(tab) }
                         }
 
                         else -> {
@@ -470,6 +412,10 @@ private fun GamesPage(
                                         pendingAnswers[game.id]
                                             ?.takeIf { it.waitingIn(game) }
                                             ?.answerLabel,
+                                    // Why a game just begun is here, while it shows as begun.
+                                    reason =
+                                        state.beginnings[game.id]
+                                            ?.takeIf { state.markFor(tab, game) == RowMark.BEGUN },
                                     onArrivalShown = { viewModel.onArrivalShown(game.id) },
                                     onClick = {
                                         // A board Turnzen cannot draw opens where it can be played.
@@ -495,6 +441,22 @@ private fun GamesPage(
                                                 ),
                                         ),
                                 )
+                            }
+                            // The archive's tail is short on purpose; more on request.
+                            if (tab == GamesTab.FINISHED && state.finishedHasMore) {
+                                item(span = fullLine, key = "finished-older") {
+                                    Box(
+                                        Modifier.fillMaxWidth().padding(vertical = 20.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        PillButton(
+                                            stringResource(R.string.games_load_older),
+                                            viewModel::loadOlderFinished,
+                                            Modifier.width(200.dp),
+                                            enabled = !state.checkingFinished,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -522,15 +484,24 @@ private fun RowScope.GamesTab(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // One line, always: on a narrow phone the label is clipped rather than wrapped.
             Text(
                 label,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                 color = color,
+                maxLines = 1,
+                softWrap = false,
             )
             if (count != null) {
                 Spacer(Modifier.width(6.dp))
-                Text(count.toString(), style = MaterialTheme.typography.bodyMedium, color = color)
+                Text(
+                    count.toString(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = color,
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
         }
     }
@@ -618,6 +589,8 @@ private fun GameRow(
     arrived: Boolean,
     /** "N16": a conditional answer waits in this game. */
     answerReady: String?,
+    /** Why the game is on the list, in place of its second line: "Challenge · Ladder #119 …". */
+    reason: String?,
     onArrivalShown: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -679,7 +652,7 @@ private fun GameRow(
             // The server's mark sits in the margin, so the text keeps its column whether one
             // server is signed in or two.
             ServerBar(game.id.server, Modifier.align(Alignment.CenterStart).padding(start = 8.dp))
-            GameRowContent(game, showIcon, answerReady)
+            GameRowContent(game, showIcon, answerReady, reason)
         }
         Box(Modifier.padding(horizontal = 20.dp)) { Hairline() }
     }
@@ -690,6 +663,7 @@ private fun GameRowContent(
     game: GameSummary,
     showIcon: Boolean,
     answerReady: String?,
+    reason: String?,
 ) {
     Row(
         Modifier
@@ -711,7 +685,7 @@ private fun GameRowContent(
         // column of outcomes stays level down the list; a clock, always one line, is
         // centred against the two lines beside it.
         Row(Modifier.weight(1f)) {
-            GameRowText(game, answerReady, Modifier.weight(1f).alignBy(FirstBaseline))
+            GameRowText(game, answerReady, reason, Modifier.weight(1f).alignBy(FirstBaseline))
             Spacer(Modifier.width(12.dp))
             // A finished game has no clock to show; what it has instead is how it went.
             if (game.isFinished) {
@@ -731,6 +705,7 @@ private fun GameRowContent(
 private fun GameRowText(
     game: GameSummary,
     answerReady: String?,
+    reason: String?,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -752,6 +727,18 @@ private fun GameRowText(
                     softWrap = false,
                 )
             }
+        }
+        // A game just begun says why it is here, from the server's message about it: the
+        // message itself is then only a log entry on the Messages screen.
+        if (reason != null) {
+            Text(
+                reason,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.ink2,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            return@Column
         }
         // The date is the part a glance at the list is for, so when a long outcome on the
         // right squeezes this line it is the board and move count that give way, not it.

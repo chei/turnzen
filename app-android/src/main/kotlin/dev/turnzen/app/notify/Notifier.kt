@@ -37,10 +37,13 @@ sealed interface OpenRequest {
 
     data object YourTurn : OpenRequest
 
-    /** The new message [id], opened over "Your turn". */
+    /** The message [id], opened on the Messages screen. */
     data class Message(
         val id: MessageId,
     ) : OpenRequest
+
+    /** The Messages screen, on the players' messages. */
+    data object Messages : OpenRequest
 
     data object Settings : OpenRequest
 
@@ -49,6 +52,7 @@ sealed interface OpenRequest {
         private const val ACTION_YOUR_TURN = "dev.turnzen.OPEN_YOUR_TURN"
         private const val ACTION_SETTINGS = "dev.turnzen.OPEN_SETTINGS"
         private const val ACTION_MESSAGE = "dev.turnzen.OPEN_MESSAGE"
+        private const val ACTION_MESSAGES = "dev.turnzen.OPEN_MESSAGES"
         private const val EXTRA_MESSAGE = "message"
         private const val EXTRA_SERVER = "server"
         private const val EXTRA_GAME = "game"
@@ -67,6 +71,10 @@ sealed interface OpenRequest {
 
                 ACTION_SETTINGS -> {
                     Settings
+                }
+
+                ACTION_MESSAGES -> {
+                    Messages
                 }
 
                 ACTION_MESSAGE -> {
@@ -99,6 +107,10 @@ sealed interface OpenRequest {
 
                     Settings -> {
                         action = ACTION_SETTINGS
+                    }
+
+                    Messages -> {
+                        action = ACTION_MESSAGES
                     }
 
                     is Message -> {
@@ -310,7 +322,7 @@ class Notifier(
             } else {
                 NotificationCompat.BigTextStyle().bigText(text)
             }
-        val open = if (single != null) OpenRequest.Message(single.id) else OpenRequest.YourTurn
+        val open = if (single != null) OpenRequest.Message(single.id) else OpenRequest.Messages
         val notification =
             NotificationCompat
                 .Builder(context, CHANNEL_MESSAGES)

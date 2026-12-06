@@ -162,7 +162,10 @@ class TurnCheck(
                         .map { session ->
                             async {
                                 try {
-                                    session.serverId to session.call { it.newMessages() }
+                                    // Only what a player wrote: the server's own messages
+                                    // (a challenge, a result) are about games, whose own
+                                    // notification already tells of them.
+                                    session.serverId to session.call { it.newMessages() }.filter { it.from != null }
                                 } catch (e: GoServerException) {
                                     null
                                 }

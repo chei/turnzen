@@ -828,10 +828,47 @@ and they explain the list — "Challenge started for tournament #119" is why a g
   own rather than a line in the "Your move" summary.
 - Later: the game rows explain themselves (post-MVP items 13 and 14), which takes the game
   messages out of the block; and a full Messages destination for older messages.
+  *Both done in December 2026, which replaced the block: see "The Messages screen" below.*
+
+### The Messages screen (December 2026)
+
+Decided with the owner on 6 December 2026; it replaces the block on "Your turn".
+
+- **A screen of its own, a detail of the games list** like Settings: an envelope beside the
+  account button at the end of the games tab row opens it, a back arrow and the back gesture
+  close it. Shown only while a signed-in server has a mailbox (DGS; OGS has none).
+- **Three tabs, built like the games tabs** (swipe or tap, the underline sliding):
+  **Players** (what players wrote, invitations included), **Server** (the server's own
+  messages: challenges, results, notices — a log) and **Sent**. Players is the default.
+- **The envelope's count, and the Players tab's, are unread messages from players only.**
+  A server message says nothing the games list does not show already, so it never counts
+  there; the Server tab carries its own count in `ink2`.
+- **Opening a message reads it**, on the server too (`move_msg` to the main folder). There
+  is no "Mark as read"; the sheet has **"Mark as unread"** instead (`move_msg` back to the
+  New folder — written from the QuickSuite spec, which forbids only the Reply and Sent
+  folders as a target; not yet seen against the live server). An invitation waiting for its
+  answer cannot leave the New folder and stays unread until it is answered. A failed
+  mark-as-read is silent: the message stays unread and the next opening tries again.
+- **Opening a game reads the server's unread messages about it** (a challenge, a result).
+- **Each tab shows the newest 30, then "Load older" brings 30 more.** Players and Server
+  share the received folder (`filter_folders=0`, the website's "All"), so a tab pages on
+  until it has thirty of its own kind or the folder ends, at most four pages of 50 per tap.
+  Sent is folder 5. The lists are fetched when the screen opens, not with every refresh.
+- **Invitations are ordinary messages** on the Players tab; Accept and Decline are in the
+  opened message. **Sent messages can be read, not written**: only replies and invitation
+  answers are sent from the app, no new messages.
+- **A game just begun explains itself**: while its row is tinted as begun, a ladder
+  challenge's message replaces the row's second line — "Challenge · Ladder #119 · you #7,
+  hana_go #12". The message itself is then only a log entry under Server.
+- **Notifications are for players' messages only.** The server's messages are about games,
+  whose own notification already tells of them; two notifications for one event were
+  noise. A notification for several messages opens the Messages screen; for one, that
+  message.
 
 ### As built (October 2026)
 
-- **The block**: "New messages · N" over the rows, then a "Games" heading over the games
+- *(Replaced in December 2026 by the Messages screen; kept for the record.)*
+  **The block**: "New messages · N" over the rows, then a "Games" heading over the games
   (the two kinds of row are shaped alike and must not read as one list). Only on "Your turn",
   only while there is something new. A row is shaped like a game row: the server's bar, a
   picture, a title and a detail line, and how long ago. The picture is the writer's, or for
@@ -1130,8 +1167,8 @@ partly so the project could grow beyond Go (see Naming).
   came: the archive became the Finished tab and messages a block on "Your turn". Two tabs
   for one main screen and a rarely visited settings page were 80dp of chrome on every
   screen, and they made the two look like equals. Settings is mostly the accounts, so the
-  account icon says what is behind it better than a gear. A full Messages destination, if
-  it comes, is an icon with a count beside the account, not a bar.
+  account icon says what is behind it better than a gear. The Messages screen (December
+  2026) is reached the same way: an envelope with a count beside the account.
 - **On every app start, fetch the "your move" game list immediately.** No manual step.
 - **"Try moves" is the default board behavior.** Tapping the board never sends anything to
   the server; it only places a local trial stone. The only way a move reaches the server
@@ -1170,10 +1207,12 @@ partly so the project could grow beyond Go (see Naming).
   and unreachable-server with a "Try again" (a full-screen state before the first load, one
   quiet line above the list afterwards).
 - **A third tab, "Finished"** (September 2026), showing the fifteen most recently finished
-  games — a fixed number, scrolling like the other tabs. Sizing it to the screen instead was
+  games — a fixed number, scrolling like the other tabs. *Under it, since December 2026,
+  "Load older" asks for fifteen more, up to 90 (DGS gives at most 100 in one page; OGS's
+  page is three times the limit, at most 100, as its live games are filtered out).* Sizing it to the screen instead was
   tried and dropped: the count then means something different on every device, and hiding
   games already fetched buys nothing. It is still a glance at how the last games went rather
-  than an archive to browse — no paging, no search — and the tab carries no count, since
+  than an archive to browse — no search — and the tab carries no count, since
   fifteen would only ever be the limit. Rows put the outcome where a running game has its
   clock ("Won by 12.5"), with what the game did to the reader's rating under it.
 - The archive is fetched from `view=finished` the first time the tab is opened and then left
@@ -1386,8 +1425,8 @@ partly so the project could grow beyond Go (see Naming).
 9. **Games — "Waiting for opponent"** — a second view (tab or filter) in the Games
    destination, view-only.
 10. **Messages and invitations** — inbox, accept/decline invitations, reply. Game creation
-    stays "open in browser". *The new-messages block is done (October 2026)*: see
-    "Messages". Not yet: older messages, threads, writing a new message.
+    stays "open in browser". *The Messages screen is done (December 2026)*: see
+    "Messages". Not yet: threads, writing a new message.
 11. **Finished games** — *the recent tail is done (September 2026)*: the "Finished" tab on
     the Games screen, described under screen 2 above, plus the read-only board it opens. Not
     yet: a full browsable archive (paging past what fits on one screen, searching or

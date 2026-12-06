@@ -44,10 +44,13 @@ import dev.turnzen.app.notify.OpenRequest
 import dev.turnzen.app.ui.board.BoardScreen
 import dev.turnzen.app.ui.board.BoardViewModel
 import dev.turnzen.app.ui.common.AccountButton
+import dev.turnzen.app.ui.common.MessagesButton
 import dev.turnzen.app.ui.common.OutboxLine
 import dev.turnzen.app.ui.games.GamesScreen
 import dev.turnzen.app.ui.games.GamesTab
 import dev.turnzen.app.ui.games.GamesViewModel
+import dev.turnzen.app.ui.messages.MessagesScreen
+import dev.turnzen.app.ui.messages.MessagesViewModel
 import dev.turnzen.app.ui.settings.SettingsScreen
 import dev.turnzen.app.ui.settings.SettingsViewModel
 import dev.turnzen.app.ui.signin.SignInScreen
@@ -166,6 +169,8 @@ private fun SignedInShell(container: AppContainer) {
     // Settings is a detail of the games list, reached from the account button at the end of
     // its tab row (a bottom bar with a Games and a Settings tab until December 2026).
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    // Messages likewise, from the envelope beside the account button.
+    var messagesOpen by rememberSaveable { mutableStateOf(false) }
     // Which games tab is active. Lifted above the open-game boundary so it survives opening
     // and closing a game, and so Skip and auto-advance know which list to move through.
     var gamesTab by rememberSaveable { mutableStateOf(GamesTab.YOUR_TURN) }
@@ -202,9 +207,16 @@ private fun SignedInShell(container: AppContainer) {
         navigation.close = { openGameId = null }
     }
 
-    BackHandler(enabled = openGame != null || settingsOpen) {
-        if (settingsOpen) settingsOpen = false else openGameId = null
+    BackHandler(enabled = openGame != null || settingsOpen || messagesOpen) {
+        when {
+            settingsOpen -> settingsOpen = false
+            messagesOpen -> messagesOpen = false
+            else -> openGameId = null
+        }
     }
+
+    // A game opened is what the server's messages about it were for: they are read now.
+    LaunchedEffect(openGame) { openGame?.let { container.messages.readAbout(it) } }
 
     // A tapped notification: the game it names, the "Your turn" list, or the accounts.
     val openRequest by container.openRequests.collectAsStateWithLifecycle()
@@ -212,26 +224,35 @@ private fun SignedInShell(container: AppContainer) {
         when (val request = openRequest ?: return@LaunchedEffect) {
             is OpenRequest.Game -> {
                 settingsOpen = false
+                messagesOpen = false
                 gamesTab = GamesTab.YOUR_TURN
                 openGameId = encodeGameId(request.id)
             }
 
             OpenRequest.YourTurn -> {
                 settingsOpen = false
+                messagesOpen = false
                 gamesTab = GamesTab.YOUR_TURN
                 openGameId = null
             }
 
             OpenRequest.Settings -> {
                 settingsOpen = true
+                messagesOpen = false
                 openGameId = null
             }
 
             is OpenRequest.Message -> {
                 settingsOpen = false
-                gamesTab = GamesTab.YOUR_TURN
+                messagesOpen = true
                 openGameId = null
                 messageToOpen = request.id
+            }
+
+            OpenRequest.Messages -> {
+                settingsOpen = false
+                messagesOpen = true
+                openGameId = null
             }
         }
         container.openRequests.value = null
@@ -248,7 +269,7 @@ private fun SignedInShell(container: AppContainer) {
     // On an open game the navigation bar goes as well, so the board has the whole height.
     // A swipe in from the edge brings it back for a moment, as with the status bar, so a
     // stray swipe off the board does not leave the app.
-    val boardShown = openGame != null && !settingsOpen
+    val boardShown = openGame != null && !settingsOpen && !messagesOpen
     HideSystemBars(statusBar = wide, navigationBar = wide && boardShown)
 
     // The account button's icons and whether a server signed the user out.
@@ -260,6 +281,9 @@ private fun SignedInShell(container: AppContainer) {
             (state as? AuthState.SignedIn)?.let { session.serverId to it.user }
         }
     val signedOutSomewhere = auth.any { it is AuthState.SignedOut && it.reason != null }
+    // The envelope's count: unread messages from players, the ones that may want an answer.
+    val unread by container.messages.messages.collectAsStateWithLifecycle()
+    val unreadFromPlayers = unread.count { it.from != null }
 
     // The screens below take turns in one slot, so each leaves the composition while another
     // is shown — and what they hold with rememberSaveable (the games list's scroll position
@@ -281,6 +305,26 @@ private fun SignedInShell(container: AppContainer) {
                         container.ogsAvailable,
                         container.keepAwake,
                         onBack = { settingsOpen = false },
+                    )
+                }
+            }
+
+            messagesOpen -> {
+                val vm =
+                    viewModel {
+                        MessagesViewModel(container.accounts, container.games, container.messages)
+                    }
+                screenStates.SaveableStateProvider("messages") {
+                    MessagesScreen(
+                        vm,
+                        showPlayerIcons = settings.playerIcons,
+                        onOpenGame = { id ->
+                            messagesOpen = false
+                            openGameId = encodeGameId(id)
+                        },
+                        onBack = { messagesOpen = false },
+                        messageToOpen = messageToOpen,
+                        onMessageOpened = { messageToOpen = null },
                     )
                 }
             }
@@ -335,10 +379,11 @@ private fun SignedInShell(container: AppContainer) {
                         onSignInAgain = { settingsOpen = true },
                         showPlayerIcons = settings.playerIcons,
                         showRowColours = settings.rowColours,
-                        messageToOpen = messageToOpen,
-                        onMessageOpened = { messageToOpen = null },
                         pendingAnswers = conditional.pending,
                         account = {
+                            if (container.messages.hasMailbox) {
+                                MessagesButton(unreadFromPlayers, onClick = { messagesOpen = true })
+                            }
                             AccountButton(
                                 users = signedInUsers,
                                 needsAttention = signedOutSomewhere,
@@ -357,6 +402,7 @@ private fun SignedInShell(container: AppContainer) {
             outbox = container.outbox,
             onOpen = { id ->
                 settingsOpen = false
+                messagesOpen = false
                 openGameId = encodeGameId(id)
             },
         )

@@ -381,10 +381,13 @@ class GamesStore(
         // An archive already on hand is out of date by these games; the answer brings it up
         // to date for the servers that gave one. One not fetched yet stays so: it would hold
         // only these servers' games.
+        // The fresh copy of a game wins; the tab keeps the older games "Load older" brought.
         _finished.value?.let { held ->
             _finished.value =
-                merge(held, held.mapTo(HashSet()) { it.id.server } - archives.keys, archives.values.flatten())
-                    .take(FINISHED_LIMIT)
+                (archives.values.flatten() + held)
+                    .distinctBy { it.id }
+                    .sortedByDescending { it.lastMoveAt }
+                    .take(finishedLimit)
         }
     }
 
@@ -452,11 +455,12 @@ class GamesStore(
      */
     suspend fun refreshFinished(): Map<ServerId, GoServerException> {
         val sessions = accounts.signedIn
+        val limit = finishedLimit
         val answers =
             coroutineScope {
                 sessions
                     .map { session ->
-                        async { session.serverId to attempt { session.call { it.myFinishedGames(FINISHED_LIMIT) } } }
+                        async { session.serverId to attempt { session.call { it.myFinishedGames(limit) } } }
                     }.awaitAll()
             }
         val failures =
@@ -468,11 +472,31 @@ class GamesStore(
                     }
                 }.toMap()
         if (sessions.isNotEmpty() && failures.size == sessions.size) return failures
-        // The fifteen most recent across servers: the limit is the tab's, not each server's.
-        _finished.value =
-            merge(_finished.value, failures.keys, answers.flatMap { it.second.getOrNull().orEmpty() })
-                .take(FINISHED_LIMIT)
+        // The most recent across servers: the limit is the tab's, not each server's. A
+        // server that filled its share may have more; one that fell short has given all.
+        val merged = merge(_finished.value, failures.keys, answers.flatMap { it.second.getOrNull().orEmpty() })
+        finishedHasMore =
+            limit < FINISHED_MAX &&
+            (merged.size > limit || answers.any { (_, answer) -> (answer.getOrNull()?.size ?: 0) >= limit })
+        _finished.value = merged.take(limit)
         return failures
+    }
+
+    /**
+     * How many finished games the tab asks for: [FINISHED_LIMIT] at first, that many more
+     * with every [loadOlderFinished], up to [FINISHED_MAX] (the most a server gives in one
+     * page; the tab is the tail of the archive, not a way to browse all of it).
+     */
+    private var finishedLimit = FINISHED_LIMIT
+
+    /** Whether [loadOlderFinished] could bring more, as the last fetch of the archive says. */
+    var finishedHasMore: Boolean = false
+        private set
+
+    /** [FINISHED_LIMIT] more finished games: the whole list is asked for again, longer. */
+    suspend fun loadOlderFinished(): Map<ServerId, GoServerException> {
+        finishedLimit = (finishedLimit + FINISHED_LIMIT).coerceAtMost(FINISHED_MAX)
+        return refreshFinished()
     }
 
     /**
@@ -740,6 +764,8 @@ class GamesStore(
     }
 
     fun clear() {
+        finishedLimit = FINISHED_LIMIT
+        finishedHasMore = false
         _yourTurn.value = null
         _allRunning.value = null
         _finished.value = null
@@ -767,5 +793,8 @@ class GamesStore(
          * far short of an archive to browse.
          */
         const val FINISHED_LIMIT = 15
+
+        /** The most "Load older" goes to: DGS gives at most 100 games in one page. */
+        const val FINISHED_MAX = 90
     }
 }

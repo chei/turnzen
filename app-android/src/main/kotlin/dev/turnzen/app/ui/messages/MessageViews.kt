@@ -67,7 +67,6 @@ import dev.turnzen.app.ui.common.ServerBar
 import dev.turnzen.app.ui.common.ServerDot
 import dev.turnzen.app.ui.common.iconIsSquare
 import dev.turnzen.app.ui.common.serverColor
-import dev.turnzen.app.ui.games.MessageRow
 import dev.turnzen.app.ui.theme.colors
 import dev.turnzen.goserver.GameId
 import dev.turnzen.goserver.MessageTopic
@@ -75,31 +74,10 @@ import dev.turnzen.goserver.MessageTopic
 /** The opponent's picture on a game row is this size too, so the two kinds of row line up. */
 private const val ICON_SIZE = 36
 
-/** The heading over the new-messages block: it sets the messages apart from the games under them. */
-@Composable
-fun MessagesHeading(count: Int) {
-    Text(
-        stringResource(R.string.messages_heading, count),
-        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp),
-        style = MaterialTheme.typography.labelLarge,
-        color = colors.ink2,
-    )
-}
-
-/** The heading over the games when the messages stand above them. */
-@Composable
-fun GamesHeading() {
-    Text(
-        stringResource(R.string.messages_games_heading),
-        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp),
-        style = MaterialTheme.typography.labelLarge,
-        color = colors.ink2,
-    )
-}
-
 /**
- * One new message, shaped like a game row so the block reads as part of the same list: the
- * server's mark in the margin, who it is from, what it is about, and how long ago it came.
+ * One message, shaped like a game row: the server's mark in the margin, who it is from (or
+ * to), what it is about, and how long ago it came. An unread one has its title in bold and a
+ * dot in the accent colour before the time.
  */
 @Composable
 fun MessageListRow(
@@ -109,12 +87,16 @@ fun MessageListRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val unread = row.message.unread
     Column(
         modifier
             .fillMaxWidth()
             .background(colors.surface)
             .clickable(onClick = onClick)
-            .semantics { stateDescription = "message on $serverName" },
+            .semantics {
+                stateDescription =
+                    listOfNotNull("unread".takeIf { unread }, "message on $serverName").joinToString(", ")
+            },
     ) {
         Box(Modifier.fillMaxWidth().heightIn(min = 72.dp)) {
             ServerBar(row.message.id.server, Modifier.align(Alignment.CenterStart).padding(start = 8.dp))
@@ -132,10 +114,20 @@ fun MessageListRow(
                             row.text.title,
                             Modifier.weight(1f),
                             style = MaterialTheme.typography.titleMedium,
+                            fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Spacer(Modifier.width(12.dp))
+                        if (unread) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.CenterVertically)
+                                    .padding(end = 8.dp)
+                                    .size(8.dp)
+                                    .background(colors.accent, CircleShape),
+                            )
+                        }
                         Text(
                             Formatting.relative(row.message.sentAt),
                             style = MaterialTheme.typography.bodyMedium,
@@ -223,8 +215,8 @@ private fun SenderIcon(
 }
 
 /**
- * The open message: all of it, and what can be done about it. Every act is a button of its
- * own, because each one changes the message on the server too; reading it here changes nothing.
+ * The open message: all of it, and what can be done about it, a button each. Opening it has
+ * already marked it read; "Mark as unread" puts it back. A sent message is only to be read.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -235,7 +227,9 @@ fun MessageSheet(
     error: String?,
     onOpenGame: (GameId) -> Unit,
     onOpenWeb: (String) -> Unit,
-    onMarkRead: () -> Unit,
+    onMarkUnread: () -> Unit,
+    /** A message the user sent: no acts, and the line under the title names the recipient. */
+    sent: Boolean = false,
     onReply: (String) -> Unit,
     onAnswerInvitation: (accept: Boolean, text: String?) -> Unit,
     onClose: () -> Unit,
@@ -270,7 +264,7 @@ fun MessageSheet(
             ) {
                 // A player's message is headed by its subject: who wrote it is the line below.
                 val headline =
-                    if (topic == MessageTopic.Conversation) {
+                    if (topic == MessageTopic.Conversation || sent) {
                         message.subject.trim().ifEmpty { row.text.title }
                     } else {
                         row.text.title
@@ -278,7 +272,12 @@ fun MessageSheet(
                 Text(headline, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     ServerDot(message.id.server, Modifier.padding(end = 8.dp))
-                    val from = message.from?.let { Formatting.opponent(it.handle, it.rank) }
+                    val from =
+                        if (sent) {
+                            message.to?.let { "To ${Formatting.opponent(it.handle, it.rank)}" }
+                        } else {
+                            message.from?.let { Formatting.opponent(it.handle, it.rank) }
+                        }
                     Text(
                         listOfNotNull(from, serverName, Formatting.relative(message.sentAt)).joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium,
@@ -289,12 +288,12 @@ fun MessageSheet(
 
                 // Selectable, so a line a player wrote can be copied out (long press, then Copy).
                 SelectionContainer {
-                    when (topic) {
-                        MessageTopic.Conversation -> {
+                    when {
+                        sent || topic == MessageTopic.Conversation -> {
                             Text(message.text.ifBlank { "(no text)" }, style = MaterialTheme.typography.bodyLarge)
                         }
 
-                        is MessageTopic.GameInvitation -> {
+                        topic is MessageTopic.GameInvitation -> {
                             DetailText(row, onOpenWeb)
                             message.text.takeIf { it.isNotBlank() }?.let {
                                 Spacer(Modifier.height(12.dp))
@@ -312,7 +311,7 @@ fun MessageSheet(
                     }
                 }
 
-                val canWrite = openInvitation || (topic == MessageTopic.Conversation && message.canReply)
+                val canWrite = !sent && (openInvitation || (topic == MessageTopic.Conversation && message.canReply))
                 if (canWrite) {
                     Spacer(Modifier.height(12.dp))
                     TextField(
@@ -346,10 +345,10 @@ fun MessageSheet(
                 }
 
                 Spacer(Modifier.height(20.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    val half = Modifier.weight(1f)
-                    when {
-                        openInvitation -> {
+                if (!sent) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        val half = Modifier.weight(1f)
+                        if (openInvitation) {
                             PillButton(
                                 stringResource(R.string.messages_decline),
                                 { onAnswerInvitation(false, draft.ifBlank { null }) },
@@ -363,48 +362,48 @@ fun MessageSheet(
                                 primary = true,
                                 enabled = !busy,
                             )
-                        }
-
-                        canWrite -> {
-                            PillButton(stringResource(R.string.messages_mark_read), onMarkRead, half, enabled = !busy)
+                        } else {
+                            // Opening read it; this is the way back, beside what it leads to.
                             PillButton(
-                                stringResource(R.string.messages_send_reply),
-                                { onReply(draft) },
+                                stringResource(R.string.messages_mark_unread),
+                                onMarkUnread,
                                 half,
-                                primary = true,
-                                enabled = !busy && draft.isNotBlank(),
-                            )
-                        }
-
-                        row.game != null -> {
-                            PillButton(stringResource(R.string.messages_mark_read), onMarkRead, half, enabled = !busy)
-                            PillButton(
-                                stringResource(R.string.messages_open_game),
-                                { onOpenGame(row.game) },
-                                half,
-                                primary = true,
                                 enabled = !busy,
                             )
-                        }
+                            when {
+                                canWrite -> {
+                                    PillButton(
+                                        stringResource(R.string.messages_send_reply),
+                                        { onReply(draft) },
+                                        half,
+                                        primary = true,
+                                        enabled = !busy && draft.isNotBlank(),
+                                    )
+                                }
 
-                        row.webUrl != null -> {
-                            PillButton(stringResource(R.string.messages_mark_read), onMarkRead, half, enabled = !busy)
-                            PillButton(
-                                stringResource(R.string.messages_open_web),
-                                { onOpenWeb(row.webUrl) },
-                                half,
-                                primary = true,
-                            )
-                        }
+                                row.game != null -> {
+                                    PillButton(
+                                        stringResource(R.string.messages_open_game),
+                                        { onOpenGame(row.game) },
+                                        half,
+                                        primary = true,
+                                        enabled = !busy,
+                                    )
+                                }
 
-                        else -> {
-                            PillButton(
-                                stringResource(R.string.messages_mark_read),
-                                onMarkRead,
-                                half,
-                                primary = true,
-                                enabled = !busy,
-                            )
+                                row.webUrl != null -> {
+                                    PillButton(
+                                        stringResource(R.string.messages_open_web),
+                                        { onOpenWeb(row.webUrl) },
+                                        half,
+                                        primary = true,
+                                    )
+                                }
+
+                                else -> {
+                                    Spacer(half)
+                                }
+                            }
                         }
                     }
                 }

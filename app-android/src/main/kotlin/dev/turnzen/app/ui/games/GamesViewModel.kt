@@ -11,15 +11,11 @@ import dev.turnzen.app.data.MessagesStore
 import dev.turnzen.app.ui.common.Formatting
 import dev.turnzen.app.ui.common.ServerProblem
 import dev.turnzen.app.ui.common.problemFor
-import dev.turnzen.app.ui.messages.MessageText
 import dev.turnzen.app.ui.messages.MessageWording
 import dev.turnzen.goserver.GameId
 import dev.turnzen.goserver.GameSummary
 import dev.turnzen.goserver.GoServerException
-import dev.turnzen.goserver.InboxMessage
-import dev.turnzen.goserver.MessageId
 import dev.turnzen.goserver.MessageTopic
-import dev.turnzen.goserver.Opponent
 import dev.turnzen.goserver.PendingAction
 import dev.turnzen.goserver.ServerId
 import kotlinx.coroutines.async
@@ -75,19 +71,15 @@ data class GamesUiState(
     val problems: List<ServerProblem> = emptyList(),
     /** Sign-in problems of individual servers, kept apart from [problems] because they outlive a refresh. */
     val signedOut: List<ServerProblem> = emptyList(),
-    /** The new messages, worded, newest first: the block above the "Your turn" list. */
-    val messages: List<MessageRow> = emptyList(),
-    /** The message open in the sheet, if any. */
-    val openMessage: MessageId? = null,
-    /** An act on the open message is on its way to the server. */
-    val messageBusy: Boolean = false,
-    /** Why the last act on the open message did not work. */
-    val messageError: String? = null,
+    /**
+     * Why a game that has just begun is on the list, where the server's unread message about
+     * it says ("Challenge · Ladder #119 · you #7, hana_go #12"): its row's second line until
+     * it is opened.
+     */
+    val beginnings: Map<GameId, String> = emptyMap(),
+    /** Whether "Load older" under the Finished tab can bring more. */
+    val finishedHasMore: Boolean = false,
 ) {
-    /** The row of [openMessage], while it is still on the list. */
-    val openRow: MessageRow?
-        get() = openMessage?.let { id -> messages.firstOrNull { it.message.id == id } }
-
     /** The first problem: the one a screen with nothing else to show puts in the middle. */
     val problem: ServerProblem?
         get() = (problems + signedOut).firstOrNull()
@@ -141,24 +133,6 @@ data class GamesUiState(
         }
 }
 
-/**
- * One message of the new-messages block: the message, Turnzen's words for it, and where it
- * leads — the game it is about, or the server's page where it has to be answered.
- */
-data class MessageRow(
-    val message: InboxMessage,
-    val text: MessageText,
-    val game: GameId?,
-    val webUrl: String?,
-    /**
-     * Whose picture leads the row: the writer of a player's message, or for the server's own
-     * message the opponent in the game it is about. Null when neither is known.
-     */
-    val person: Opponent? = null,
-    /** The page of the tournament the message names ([MessageText.event]), for a link on its name. */
-    val eventUrl: String? = null,
-)
-
 class GamesViewModel(
     private val accounts: Accounts,
     private val store: GamesStore,
@@ -182,7 +156,13 @@ class GamesViewModel(
                 arrivals = arrivals,
                 marks = shownMarks(marks, auth),
                 signedOut = signedOutLines(auth),
-                messages = messages.map(::row),
+                beginnings =
+                    messages
+                        .mapNotNull { message ->
+                            val game = MessagesStore.gameOf(message.topic) ?: return@mapNotNull null
+                            MessageWording.beginning(message, store::summary)?.let { game to it }
+                        }.toMap(),
+                finishedHasMore = store.finishedHasMore,
             )
         }.stateIn(
             viewModelScope,
@@ -383,100 +363,15 @@ class GamesViewModel(
         if (ended.any { store.summary(it)?.isFinished != true }) loadFinished(silent = true)
     }
 
-    private fun row(message: InboxMessage): MessageRow {
-        val game =
-            when (val topic = message.topic) {
-                is MessageTopic.LadderChallenge -> topic.game
-
-                is MessageTopic.GameEnded -> topic.game
-
-                is MessageTopic.Notice -> topic.game
-
-                // Not a game yet: it starts when the invitation is accepted.
-                is MessageTopic.GameInvitation -> null
-
-                MessageTopic.Conversation, is MessageTopic.TournamentInvitation -> null
-            }
-        // A tournament invitation is answered on the website, whose status page lists it.
-        val web =
-            if (message.topic is MessageTopic.TournamentInvitation) {
-                accounts
-                    .session(
-                        message.id.server,
-                    ).accountUrl
-            } else {
-                null
-            }
-        val person =
-            message.from?.let { Opponent(it.handle, it.displayName, it.rank) }
-                ?: game?.let(store::summary)?.opponent
-        val text = MessageWording.describe(message, store::summary, store::tournament)
-        return MessageRow(
-            message,
-            text,
-            game,
-            web,
-            person,
-            text.event?.let { accounts.session(message.id.server).tournamentUrl(it.ref) },
-        )
-    }
-
-    fun openMessage(id: MessageId) = transient.update { it.copy(openMessage = id, messageError = null) }
-
-    fun closeMessage() = transient.update { it.copy(openMessage = null, messageError = null, messageBusy = false) }
-
-    /** Off the new pile, here and on the server. */
-    fun dismissMessage(id: MessageId) = act(id, "Couldn't mark it as read") { inbox.dismiss(it) }
-
-    fun reply(
-        id: MessageId,
-        text: String,
-    ) = act(id, "Couldn't send the reply") { inbox.reply(it, text) }
-
-    /** Accepting starts a game, so the lists are fetched again to show it. */
-    fun answerInvitation(
-        id: MessageId,
-        accept: Boolean,
-        text: String?,
-    ) = act(id, if (accept) "Couldn't accept the invitation" else "Couldn't decline the invitation") {
-        inbox.answerInvitation(it, accept, text)
-        if (accept) {
-            lastRefreshAt = 0L
-            start(silent = true)
-        }
-    }
-
-    /**
-     * Runs [block] on the message [id]. The sheet closes once it has worked — the message has
-     * left the list; a failure keeps it open with [failure] and the server's reason.
-     */
-    private fun act(
-        id: MessageId,
-        failure: String,
-        block: suspend (InboxMessage) -> Unit,
-    ) {
-        val message = inbox.message(id) ?: return
-        transient.update { it.copy(messageBusy = true, messageError = null) }
+    /** Fifteen more finished games under the Finished tab. */
+    fun loadOlderFinished() {
+        transient.update { it.copy(checkingFinished = true) }
         viewModelScope.launch {
             try {
-                block(message)
-                transient.update {
-                    if (it.openMessage ==
-                        id
-                    ) {
-                        it.copy(openMessage = null, messageBusy = false)
-                    } else {
-                        it.copy(messageBusy = false)
-                    }
-                }
-            } catch (e: GoServerException) {
-                val reason = problemFor(e, accounts.session(id.server).serverName).title
-                transient.update {
-                    it.copy(
-                        messageBusy = false,
-                        messageError = listOfNotNull(failure, reason).joinToString(". "),
-                    )
-                }
+                val failures = store.loadOlderFinished()
+                if (failures.isNotEmpty()) transient.update { it.copy(problems = shownProblems(failures)) }
+            } finally {
+                transient.update { it.copy(checkingFinished = false) }
             }
         }
     }
