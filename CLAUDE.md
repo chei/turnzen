@@ -23,6 +23,8 @@ but needs no release.
   `generate_mockups.py` regenerates the SVGs; update it if the design changes.
 - `docs/dgs-ladder-standings.md` — only when working on tournaments or ladders: the full
   protocol research for showing a ladder position, and the traps in it.
+- `docs/conditional-moves.md` — only when working on conditional moves: the design, what
+  each server offers, and what must be verified before building.
 
 ## Architecture
 
