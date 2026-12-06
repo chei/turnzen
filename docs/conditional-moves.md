@@ -17,10 +17,20 @@ forced sequences (atari → extend, the obvious reply in a joseki, a ladder).
   them**, the release notes never mention them, and the feature request about them
   (`features/vote_feature.php?fid=14`) is still being voted on. For Turnzen they do not
   exist.
-- **OGS** has server-side conditional moves (websocket `game/conditional_moves/set`). Using
-  them would make the feature behave differently on the two servers. One mechanism serves
-  both, and switching OGS games over to the server's own is a possible later improvement
-  (see "Later").
+- **OGS** has server-side conditional moves, in its web client (the conditional move
+  planner in the game view, a tree of replies) and in its realtime API. As OGS's own board
+  library declares it (`goban` on npm, Apache-2.0, `engine/protocol/ClientToServer.d.ts`,
+  read 6 December 2026): `game/conditional_moves/set` takes `game_id`, `move_number` (the
+  move the tree is rooted at) and `conditional_moves`, a nested
+  `[answer | null, { "<reply>": [answer, { … }] }]` with coordinates in SGF letters and a
+  `null` root. The server announces the current tree as `game/<id>/conditional_moves`.
+  **OGS's move call takes no move number**: `game/move` is `{game_id, move}` plus clock
+  hints. So the phone's answer cannot be guarded against a stale position the way DGS's
+  `move_id` guards it (see "OGS's one open race"), while the server's own conditional moves
+  need no guard. **Proposed (December 2026), for the owner to decide:** on OGS, Send hands
+  the line to the server (`game/move`, then `game/conditional_moves/set` rooted after it).
+  The UI stays the same, and only the waiting line says "OGS plays N16" instead of "your
+  phone". The phone mechanism stays for DGS, which offers nothing to set.
 
 ## How it behaves
 
@@ -174,13 +184,12 @@ nothing else can see them. Case by case:
   is dropped. If the opponent's reply is taken back and then played again, the number and
   the point match once more, and the answer plays. That is correct, because it is the
   position the answer was made for.
-- **OGS's one open race.** If OGS's move call takes no move number (to verify), there is a
-  window of about a second, between the fetch just before sending and the send, in which
-  "the user moved on the web and the opponent replied at once" would let the phone's
-  answer land on a position it was not made for. It needs three moves inside one second in
-  a correspondence game. If OGS does take a move number, the window closes as on DGS. If
-  it does not and the owner finds even that too much, the OGS half waits for server-side
-  conditional moves (see "Later").
+- **OGS's one open race**, if the phone plays the answer there. OGS's move call takes no
+  move number (verified, see above). So there is a window of about a second, between the
+  fetch just before sending and the send, in which "the user moved on the web and the
+  opponent replied at once" would let the phone's answer land on a position it was not
+  made for. It needs three moves inside one second in a correspondence game. Handing the
+  line to OGS's own conditional moves closes it (the proposal above).
 
 ## When the phone checks
 
@@ -237,15 +246,12 @@ CLAUDE.md and the brief take this wording in the change that builds the feature.
 
 ## To verify before building
 
-- OGS: does the move call (REST or websocket) take the move number it is meant for, and
-  refuse a stale one? See "OGS's one open race".
+- OGS: record `game/conditional_moves/set` and the `game/<id>/conditional_moves`
+  announcement from a real game into a `:core-ogs` fixture, if the proposal above is taken.
 
 ## Later (not in this design)
 
 - Branches: several expected replies, each with its own answer.
-- On OGS, handing the line to the server's own conditional moves, so it is played at once
-  and with the phone off. The UI would stay the same and only the waiting line's wording
-  would change.
 
 ## Mockups
 
