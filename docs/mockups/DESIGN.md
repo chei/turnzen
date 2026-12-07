@@ -455,13 +455,14 @@ Use tabular figures for time and move counts so columns don't jitter.
   <server>" (accent), and Resign last, the only `urgent` thing in the sheet, confirmed with
   an `urgent` confirm button because it cannot be undone. Nothing in the sheet is needed to
   play a move.
-- **Comments** sit between the comment field and the action row, and show what
+- **Comments** sit under the move navigation (or the score), above the comment field, and show what
   the players wrote with the move on show: at the current position of a running game that is
   the opponent's message with their last move, which is the one that matters. Inside a trial
   the move it branched from stays the one on show, so the message remains readable while the
   answer is worked out. Below everything above them that is operated, with the free space
   under them taking up the difference, because a comment comes and goes while scrubbing and
-  must never move a button under the thumb. Each opens with its writer
+  must never move a button under the thumb. Blank lines inside a message are shown as a plain
+  line break, so a two-paragraph message does not cost a third row. Each opens with its writer
   in `ink` 600 and a colon — "You:" or the opponent's handle, never a colour — and the text
   follows on the same line in body size, so a short message costs one line, not two;
   consecutive parts by the same writer name them only once. A part not everyone can
@@ -469,11 +470,14 @@ Use tabular figures for time and move counts so columns don't jitter.
   game ends", "only you can see this"), because its writer is the one person who sees it and
   must not mistake it for said; the line goes once the game is over. Public and players-only
   parts carry nothing: the difference is real but not worth a label on every message.
-- **A comment is written in place**, between the move navigation and the action row: an
+- **A comment is written in place**, just above the action row, under the free space and so
+  under the comments on show: the answer reads as a reply to the opponent's message. An
   "Add a comment" text action (`accent`) that opens a one-row underlined field whose
-  placeholder, in `ink2`, says "Comment, sent with your next move", focused as it opens. Above the buttons rather than under them, so Send is
-  never the neighbour of the forward buttons and a slip off those lands on the comment, not
-  on a move. The row is there from the moment the game opens on the user's turn, so it never
+  placeholder, in `ink2`, says "Comment, sent with your next move", focused as it opens. Above
+  the buttons rather than under them, so Send is never the neighbour of the forward buttons
+  and a slip off those lands on the comment, not on a move; and anchored to the buttons, so
+  it stays put while scrubbing. Offered in the scoring phase too, where it goes with Send
+  marks or Accept score. The row is there from the moment the game opens on the user's turn, so it never
   pushes Send down under a finger; opening the field does move the action row, deliberately
   and in answer to the user's own tap.
   A tap anywhere else ends the editing: an empty field folds back into "Add a comment", one

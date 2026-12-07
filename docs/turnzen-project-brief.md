@@ -634,7 +634,8 @@ The two servers mean different things by a comment, and the model is cut to fit 
   the socket has been quiet for a second (at most eight). A correspondence game sends no
   clock ticks to break that silence. A `reset-chats` event discards what came before; lines
   are de-duplicated by `chat_id`.
-- **Writing: a comment goes with a move**, typed in a field above the board's action row
+- **Writing: a comment goes with a move**, typed in a field just above the board's action row,
+  under the comments on show (so it reads as the reply to them)
   ("Add a comment" opens it) and sent with the next Send. Pass and resign are reached from
   the info sheet, away from that field, so their confirmation dialogs hold a comment field of
   their own, filled in from the board's: what the dialog shows is what goes, and cancelling

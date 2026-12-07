@@ -401,12 +401,30 @@ fun BoardScreen(
                 )
             }
 
+            // What the players wrote with the move on show. Below everything above it that is
+            // operated, and the free space below it takes up the difference, so a comment
+            // appearing or going away while scrubbing never moves a button — the comment field
+            // included, which sits under the free space.
+            val commenter = state.headerSummary
+            val comments = state.commentsAtCursor
+            if (commenter != null && comments.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Comments(
+                    comments = comments,
+                    you = commenter.myColor,
+                    opponent = commenter.opponent.handle,
+                    finished = state.isFinished,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.weight(1f))
             // The comment that goes with the next move, written in place rather than in a dialog so
-            // that Send stays one tap. Above the action row, so the move navigation and Send are
-            // never neighbours: a slip off the forward buttons lands on the comment, not on a move.
+            // that Send stays one tap. Just above the action row and under the opponent's words,
+            // so the answer reads as a reply to them, and it stays put while scrubbing.
             if (state.canComment) {
                 if (state.showCommentField) {
-                    Spacer(Modifier.height(8.dp))
                     CommentField(
                         value = state.commentDraft,
                         onChange = viewModel::onCommentChange,
@@ -427,22 +445,7 @@ fun BoardScreen(
                         color = colors.accent,
                     )
                 }
-            }
-
-            // What the players wrote with the move on show. Below everything above it that is
-            // operated, and the free space below it takes up the difference, so a comment
-            // appearing or going away while scrubbing never moves a button.
-            val commenter = state.headerSummary
-            val comments = state.commentsAtCursor
-            if (commenter != null && comments.isNotEmpty()) {
-                Spacer(Modifier.height(16.dp))
-                Comments(
-                    comments = comments,
-                    you = commenter.myColor,
-                    opponent = commenter.opponent.handle,
-                    finished = state.isFinished,
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                )
+                Spacer(Modifier.height(8.dp))
             }
 
             // Skip keeps a fixed half-width slot on the left in every game; Send fills the
@@ -456,8 +459,6 @@ fun BoardScreen(
             // A finished game keeps only the left slot, as Next game: it steps on through the
             // Finished list the same way Skip steps through the running ones. Nothing is sent
             // from it, so the right slot stays empty.
-            Spacer(Modifier.height(16.dp))
-            Spacer(Modifier.weight(1f))
             if (state.isFinished) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 20.dp),
@@ -1372,7 +1373,9 @@ private fun Comments(
                             if (!sameWriter) {
                                 withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append("$writer: ") }
                             }
-                            append(comment.text)
+                            // Blank lines inside a message cost a row each on a screen that is
+                            // trying not to scroll; a line break keeps the paragraphs apart.
+                            append(comment.text.replace(BLANK_LINES, "\n"))
                         },
                         style = MaterialTheme.typography.bodyLarge,
                         color = colors.ink,
@@ -1385,6 +1388,8 @@ private fun Comments(
         }
     }
 }
+
+private val BLANK_LINES = Regex("\\n[ \\t]*(\\n[ \\t]*)+")
 
 /** Only the audiences worth a warning; a hidden part stops being hidden when the game ends. */
 @Composable
