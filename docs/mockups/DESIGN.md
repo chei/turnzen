@@ -513,7 +513,8 @@ the other, with only the two lines each way of the four points they sit on. Prev
 - **Each stone is one brush stroke**, a thick, nearly closed ensō with a small irregular hole,
   so it reads as a stone first and a circle second. The stroke is made of bristles that run
   dry at different points, so the end turns stringy and the wood shows through it; the dry
-  tail runs over the stroke's start, so no gap reads as a letter.
+  tail runs over the stroke's start, so no gap reads as a letter. The upper-left stone's stroke runs 25°
+  further than its seed gives: on the phone its dry gap read as unfinished.
 - **Two painters, two hands.** Black is firm and clockwise from the lower left, with a heavy
   start and a short dry tail; white is lighter and counter-clockwise from the lower left,
   swells midway and dries longer. The two stones of a colour are siblings, never copies:
