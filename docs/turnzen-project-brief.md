@@ -1483,6 +1483,23 @@ partly so the project could grow beyond Go (see Naming).
     message; and a player who replies with a new message instead of a reply starts a new
     thread. Needs a design before any building.
 
+    **Subjects in the chat** (agreed with the owner, 7 December 2026):
+    - A message's subject is compared with the subject of the message just before it in
+      the conversation, whoever wrote that one. Before comparing, every "Re:" prefix is
+      dropped (also repeated ones, any letter case, and "Re[2]:"), surrounding spaces are
+      trimmed, and letter case is ignored.
+    - The same subject is not shown: only the body travels. A changed subject is shown as
+      the first line of the bubble, styled apart from the text (bold, or smaller in
+      `ink2`), as it marks a change of topic. The conversation's first message shows its
+      subject, since it says what the exchange began with.
+    - An empty subject, or one that is nothing but "Re:", is never shown.
+    - A reply from the chat sends "Re: <the previous subject>", as replies do now, since
+      DGS requires a subject; choosing a new one could come later, optionally.
+    - An invitation (Accept / Decline) is a card in the conversation, not a bubble; its
+      subject does not matter.
+    - To try if the in-bubble subject proves noisy: a centred divider between bubbles
+      for the change of topic, the way chat apps mark a new day.
+
 ### Explicitly out of scope for the MVP
 
 Defer to "open in browser" links, following the DragonGoApp precedent:
