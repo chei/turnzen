@@ -36,10 +36,9 @@ Creating new games is not in the app: it opens the server's website.
 
 ## Install
 
-Each release on the [Releases page](https://github.com/chei/turnzen/releases) carries the
-APK. To get updates automatically, add `https://github.com/chei/turnzen` to
-[Obtainium](https://github.com/ImranR98/Obtainium). The APK is signed with a test key, so
-Android asks to allow installing from an unknown source.
+Turnzen is not in a store yet; the long-term plan is to publish it on Google Play. Until
+then the [Releases page](https://github.com/chei/turnzen/releases) carries development
+builds: APKs signed with a test key, meant for testing rather than everyday use.
 
 ## Build
 
