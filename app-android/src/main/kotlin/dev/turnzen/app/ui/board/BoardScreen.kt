@@ -661,6 +661,8 @@ fun BoardScreen(
                 confirmLabel = stringResource(R.string.score_send_marks),
                 onConfirm = viewModel::confirm,
                 onDismiss = viewModel::cancelConfirmation,
+                comment = state.confirmationComment,
+                onCommentChange = viewModel::onConfirmationCommentChange,
             )
         }
 
@@ -671,6 +673,8 @@ fun BoardScreen(
                 confirmLabel = stringResource(R.string.score_accept),
                 onConfirm = viewModel::confirm,
                 onDismiss = viewModel::cancelConfirmation,
+                comment = state.confirmationComment,
+                onCommentChange = viewModel::onConfirmationCommentChange,
             )
         }
 

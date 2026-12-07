@@ -414,6 +414,13 @@ class DgsClientTest {
             assertEquals("score", accept.form["cmd"])
             assertEquals("", accept.form["move"])
             assertEquals("1", accept.form["agree"])
+            assertNull(accept.form["msg"])
+
+            // A message goes with the scoring move as it does with a stone.
+            client.disputeScore(game, token, listOf(group), "  Isn't this group dead?  ")
+            assertEquals("Isn't this group dead?", transport.requests.last().form["msg"])
+            client.acceptScore(game, token, "Thanks for the game")
+            assertEquals("Thanks for the game", transport.requests.last().form["msg"])
         }
 
     @Test

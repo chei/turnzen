@@ -150,22 +150,27 @@ interface TurnBasedGoServerClient {
      * its own marks. This is a move in the scoring phase — the turn passes to the opponent,
      * who reviews the marks. Where both players mark one shared set at once (OGS), the user
      * also accepts the marks they send, which leaves the opponent the same choice.
+     *
+     * [comment], when there is one, goes with the marks the way it does with [resign]: on DGS
+     * the `score` command's message, on OGS a chat line sent just before.
      */
     suspend fun disputeScore(
         id: GameId,
         token: MoveToken,
         toggle: List<Point>,
+        comment: String? = null,
     )
 
     /**
      * Agrees with the marks as they stand — the ones [scoreState] last showed; a client throws
      * [GoServerException.StaleGame] rather than agree to marks that changed since. When both
      * players have agreed the game is over, so this is as final as a resignation and should be
-     * confirmed with the user.
+     * confirmed with the user. [comment] travels as it does with [disputeScore].
      */
     suspend fun acceptScore(
         id: GameId,
         token: MoveToken,
+        comment: String? = null,
     )
 
     /**
