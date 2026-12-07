@@ -427,7 +427,8 @@ for it.
   Resigning works in any game. The demo build is an app of its own (`….turnzen.demo`,
   "Turnzen demo"), installed beside the real one: under the same id and key, a real build
   installed over it kept its data, and every real game showed as just begun against the
-  demo's lists.
+  demo's lists. The other debug and preview builds are `….turnzen.dev` ("Turnzen dev",
+  December 2026); the bare id is kept for the Play build (see "Distribution").
 
 ### Distribution consequence
 
@@ -1059,12 +1060,12 @@ instant messaging (post-MVP item 18). Decided and built the same day:
     will make third-party distribution harder. This should be watched — if the project's
     public release lands after global rollout, developer verification may become a
     practical requirement even for F-Droid/sideloaded distribution.
-- **Play Store**: also viable in parallel; no reason to pick only one. One-time $25
-  developer registration fee, stricter review, wider default reach (but irrelevant at this
-  audience size). App name "Turnzen," package id per the naming conventions above.
+- **Play Store: the long-term plan** (decided December 2026). One-time $25 developer
+  registration fee, stricter review. App name "Turnzen", application id
+  `io.github.chei.turnzen`. See "Google Play release plan" below.
 - **GitHub Releases (in use, for development builds via Obtainium)**: Obtainium is the
   owner's development channel only, not the public distribution, which is meant to be Play.
-  Pushing pushing a tag `vX.Y.Z` runs
+  Pushing a tag `vX.Y.Z` runs
   `.github/workflows/release.yml`, which builds the preview APK (shrunk, signed with the
   committed test key) with `-Pturnzen.version=X.Y.Z` and attaches it as `turnzen-vX.Y.Z.apk`
   to a release of that name. versionCode is `X*10000 + Y*100 + Z`, so each tag installs as an
@@ -1077,6 +1078,52 @@ instant messaging (post-MVP item 18). Decided and built the same day:
   difference is trust/verification, not mechanism — F-Droid's build pipeline is the
   verification layer DragonGoApp itself says it lacks the resources to maintain via its own
   APK releases.
+
+### Google Play release plan
+
+Not started; written down December 2026. Requirements as understood then: check each in the
+Play Console help before acting on it, as they change.
+
+**Ids and signing (done).** The bare id `io.github.chei.turnzen` is kept for the Play
+build alone. Debug and preview builds, the ones on GitHub Releases and in Obtainium, are
+`io.github.chei.turnzen.dev` ("Turnzen dev"), signed with the committed test key. The Play
+build will be signed with another key, and Android refuses to install an app over one of the
+same id signed with a different key: a tester who had the dev build would have had to
+uninstall it first, losing sign-ins and settings. Under two ids the two live side by side,
+so the owner can also be one of the testers while running dev builds.
+
+**Steps:**
+
+1. **Developer account.** A personal account registered after 13 November 2023 must run a
+   closed test with at least 12 testers opted in for the last 14 days without a break
+   (it was 20 until late 2024) before it may apply for production. Google also asks about
+   the testers' engagement in that application, so the testers should really use the app.
+   An organisation account (needs a D-U-N-S number, i.e. a legal entity) is exempt.
+2. **Release build for Play.** An Android App Bundle (`bundleRelease`), signed with an
+   upload key kept outside the repository (a GitHub Actions secret if CI builds it). Play
+   App Signing is mandatory for new apps; uploading our own app-signing key, rather than
+   letting Google make one, keeps the option of F-Droid reproducible builds under the same
+   signature (step 6). A workflow of its own, beside `release.yml`; versionCode stays
+   `X*10000 + Y*100 + Z`.
+3. **Store listing.** Short and full description, screenshots (the demo build gives games
+   without an account), the launcher icon at 512 px (`generate_icon.py`), a feature graphic.
+   A **privacy policy URL** is required: a page in this repository saying no data is
+   collected, credentials stay on the device and go only to DGS / OGS. The **Data safety**
+   form: no data collected or shared; the DGS password and OGS tokens are stored encrypted
+   on the device and sent only to their server. Content rating questionnaire; target API
+   level must meet Play's current minimum (targetSdk 36 now).
+4. **Closed test, 14 days.** Testers are recruited with the Play test link, not with GitHub
+   Releases: the DGS forum and the OGS forum are the natural places. Aim for well over 12 so
+   a few dropping out does not restart the clock. Testers need a Google account; the dev
+   build can stay installed beside the test build.
+5. **Production.** Apply for production access, then roll out.
+6. **F-Droid, after Play production** (optional). Not earlier: anyone who installs from
+   F-Droid or Obtainium has no reason to join the closed test. If F-Droid builds
+   reproducibly and ships the APK under our own signature, its builds and Play's update each
+   other; otherwise F-Droid signs with its own key and the two cannot replace each other.
+7. **Developer verification** (global rollout expected 2027, see F-Droid above): a Play
+   developer account is verified anyway; check then whether that also covers copies of the
+   same id installed from elsewhere, and whether the `.dev` id must be registered too.
 
 ## Contribution expectations
 
