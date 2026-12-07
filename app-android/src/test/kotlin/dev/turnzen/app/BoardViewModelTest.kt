@@ -1543,9 +1543,15 @@ class BoardViewModelTest : MainDispatcherTest() {
                     .map { it.text },
             )
 
+            // The opponent wrote, so the comment is offered as a reply to it.
+            assertTrue(h.vm.state.value.canReply)
+
             // It belongs to the move it came with: one step back and it is gone...
             h.vm.stepBack()
             assertEquals(emptyList(), h.vm.state.value.commentsAtCursor)
+            // ...and with nothing to answer, the comment is a plain one again.
+            assertFalse(h.vm.state.value.canReply)
+            assertTrue(h.vm.state.value.canComment)
 
             // ...while a trial stone tried in answer to it keeps it in view.
             h.vm.toCurrent()

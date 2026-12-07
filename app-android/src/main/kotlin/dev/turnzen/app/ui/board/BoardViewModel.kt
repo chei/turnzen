@@ -507,6 +507,17 @@ data class BoardUiState(
             return comments?.filter { it.afterMove == at }.orEmpty()
         }
 
+    /**
+     * The opponent wrote something with the move on show and a comment can be written now:
+     * the comment is then offered as a reply, from beside their message, and is written
+     * under it, in place of the "Add a comment" row above the buttons.
+     */
+    val canReply: Boolean
+        get() {
+            val me = headerSummary?.myColor ?: return false
+            return canComment && commentsAtCursor.any { it.by != me }
+        }
+
     /** The opponent's last move was a pass, so they have offered to end the game. */
     val opponentPassed: Boolean
         get() =

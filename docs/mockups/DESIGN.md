@@ -470,9 +470,12 @@ Use tabular figures for time and move counts so columns don't jitter.
   game ends", "only you can see this"), because its writer is the one person who sees it and
   must not mistake it for said; the line goes once the game is over. Public and players-only
   parts carry nothing: the difference is real but not worth a label on every message.
-- **A comment is written in place**, just above the action row, under the free space and so
-  under the comments on show: the answer reads as a reply to the opponent's message. An
-  "Add a comment" text action (`accent`) that opens a one-row underlined field whose
+- **A comment is written in place.** When the opponent wrote something with the move on
+  show, it is a reply: a reply icon (`accent`, a turning-back arrow, no taller than a line of
+  text, with a full-size touch target) sits at the right of their last message, and opens
+  the field right under it, so the answer reads under what it answers and costs no row of its
+  own until it is asked for. Otherwise it sits just above the action row, under the free
+  space: an "Add a comment" text action (`accent`) that opens a one-row underlined field whose
   placeholder, in `ink2`, says "Comment, sent with your next move", focused as it opens. Above
   the buttons rather than under them, so Send is never the neighbour of the forward buttons
   and a slip off those lands on the comment, not on a move; and anchored to the buttons, so

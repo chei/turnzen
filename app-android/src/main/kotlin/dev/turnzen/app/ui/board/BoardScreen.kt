@@ -38,6 +38,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -77,6 +78,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -403,8 +405,27 @@ fun BoardScreen(
 
             // What the players wrote with the move on show. Below everything above it that is
             // operated, and the free space below it takes up the difference, so a comment
-            // appearing or going away while scrubbing never moves a button — the comment field
-            // included, which sits under the free space.
+            // appearing or going away while scrubbing never moves a button.
+            //
+            // The comment that goes with the next move is written in place rather than in a
+            // dialog, so that Send stays one tap. When the opponent has written something it is
+            // a reply: offered by an icon beside their message and written right under it.
+            // Otherwise "Add a comment" sits just above the action row, so Send is never the
+            // neighbour of the forward buttons.
+            val commentField: @Composable () -> Unit = {
+                CommentField(
+                    value = state.commentDraft,
+                    onChange = viewModel::onCommentChange,
+                    // Focused when the user has just asked for it, not when a returned move
+                    // brings its comment back.
+                    focus = state.writingComment,
+                    onBlur = viewModel::stopComment,
+                    modifier =
+                        Modifier
+                            .padding(horizontal = 20.dp)
+                            .onGloballyPositioned { commentBounds = it.boundsInWindow() },
+                )
+            }
             val commenter = state.headerSummary
             val comments = state.commentsAtCursor
             if (commenter != null && comments.isNotEmpty()) {
@@ -414,29 +435,17 @@ fun BoardScreen(
                     you = commenter.myColor,
                     opponent = commenter.opponent.handle,
                     finished = state.isFinished,
+                    onReply = if (state.canReply && !state.showCommentField) viewModel::startComment else null,
                     modifier = Modifier.padding(horizontal = 20.dp),
                 )
+                if (state.canReply && state.showCommentField) commentField()
             }
 
             Spacer(Modifier.height(12.dp))
             Spacer(Modifier.weight(1f))
-            // The comment that goes with the next move, written in place rather than in a dialog so
-            // that Send stays one tap. Just above the action row and under the opponent's words,
-            // so the answer reads as a reply to them, and it stays put while scrubbing.
-            if (state.canComment) {
+            if (state.canComment && !state.canReply) {
                 if (state.showCommentField) {
-                    CommentField(
-                        value = state.commentDraft,
-                        onChange = viewModel::onCommentChange,
-                        // Focused when the user has just asked for it, not when a returned move
-                        // brings its comment back.
-                        focus = state.writingComment,
-                        onBlur = viewModel::stopComment,
-                        modifier =
-                            Modifier
-                                .padding(horizontal = 20.dp)
-                                .onGloballyPositioned { commentBounds = it.boundsInWindow() },
-                    )
+                    commentField()
                 } else {
                     TextAction(
                         stringResource(R.string.board_add_comment),
@@ -1356,8 +1365,11 @@ private fun Comments(
     you: StoneColor,
     opponent: String,
     finished: Boolean,
+    onReply: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    // The reply icon goes beside the opponent's last part: the one being answered.
+    val replyTo = if (onReply == null) -1 else comments.indexOfLast { it.by != you }
     // Selectable, so what the opponent wrote can be copied out (long press, then Copy).
     SelectionContainer(modifier) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1367,25 +1379,53 @@ private fun Comments(
                 // it: a line saved, on a screen that needs every one.
                 val sameWriter = index > 0 && comments[index - 1].by == comment.by
                 val writer = if (comment.by == you) stringResource(R.string.board_comment_you) else opponent
-                Column {
-                    Text(
-                        buildAnnotatedString {
-                            if (!sameWriter) {
-                                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append("$writer: ") }
-                            }
-                            // Blank lines inside a message cost a row each on a screen that is
-                            // trying not to scroll; a line break keeps the paragraphs apart.
-                            append(comment.text.replace(BLANK_LINES, "\n"))
-                        },
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = colors.ink,
-                    )
-                    commentAudience(comment.visibility, finished)?.let {
-                        Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.ink2)
+                Row {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            buildAnnotatedString {
+                                if (!sameWriter) {
+                                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append("$writer: ") }
+                                }
+                                // Blank lines inside a message cost a row each on a screen that is
+                                // trying not to scroll; a line break keeps the paragraphs apart.
+                                append(comment.text.replace(BLANK_LINES, "\n"))
+                            },
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = colors.ink,
+                        )
+                        commentAudience(comment.visibility, finished)?.let {
+                            Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.ink2)
+                        }
                     }
+                    if (index == replyTo && onReply != null) ReplyIcon(onReply)
                 }
             }
         }
+    }
+}
+
+/**
+ * The way into a reply, beside the message it answers. Drawn no taller than a line of text,
+ * so the message keeps its height; Compose still gives it a full-size touch target, since a
+ * clickable smaller than the minimum is hit-tested as if it were that size.
+ */
+@Composable
+private fun ReplyIcon(onClick: () -> Unit) {
+    val label = stringResource(R.string.board_reply)
+    Box(
+        Modifier
+            .padding(start = 12.dp)
+            .size(28.dp)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_reply),
+            contentDescription = null,
+            tint = colors.accent,
+            modifier = Modifier.size(22.dp),
+        )
     }
 }
 
