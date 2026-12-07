@@ -548,19 +548,30 @@ private fun EmptyState(
             GamesTab.FINISHED -> stringResource(R.string.games_empty_finished_title)
         }
     Column(
-        Modifier.fillMaxWidth().padding(top = if (compact) 48.dp else 160.dp, start = 20.dp, end = 20.dp),
+        Modifier.fillMaxWidth().padding(top = emptyTop(tab, compact), start = 20.dp, end = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // Nothing waiting is the calm state, so it gets the ensō; the other tabs keep the stone.
         if (tab == GamesTab.YOUR_TURN) {
-            Enso(120.dp)
-            Spacer(Modifier.height(16.dp))
+            Enso(220.dp)
+            Spacer(Modifier.height(12.dp))
         } else {
             StoneIcon(StoneColor.WHITE, 44.dp)
             Spacer(Modifier.height(28.dp))
         }
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
     }
+}
+
+/** Room above the empty state; the ensō is tall, so it starts higher to stay mid-screen. */
+private fun emptyTop(
+    tab: GamesTab,
+    compact: Boolean,
+) = when {
+    tab == GamesTab.YOUR_TURN && compact -> 24.dp
+    tab == GamesTab.YOUR_TURN -> 96.dp
+    compact -> 48.dp
+    else -> 160.dp
 }
 
 /**
