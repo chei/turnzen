@@ -41,7 +41,9 @@ ARTISTS = {
 # The crosscut: two lines each way, black on one diagonal and white on the other.
 LINES = [40, 68]
 RADIUS, WIDTH = 8.0, 10.4
-STONES = [(0, 0, "black", 111), (1, 1, "black", 112), (1, 0, "white", 121), (0, 1, "white", 122)]
+# (column, row, painter, seed, extra sweep in degrees). The upper-left stone's stroke is drawn on
+# 25° further: at launcher size its gap read as unfinished (December 2026).
+STONES = [(0, 0, "black", 111, 25), (1, 1, "black", 112, 0), (1, 0, "white", 121, 0), (0, 1, "white", 122, 0)]
 
 
 class Noise:
@@ -54,12 +56,12 @@ class Noise:
         return sum(a * math.sin(f * x + p) for a, f, p in self.terms)
 
 
-def brush_ring(cx, cy, artist, seed):
+def brush_ring(cx, cy, artist, seed, extra=0):
     """One ensō stone as a list of bristle outlines (lists of points)."""
     A = ARTISTS[artist]
     rnd = random.Random(seed)
     start = A["start"] + rnd.uniform(-A["start_j"], A["start_j"])
-    sweep = rnd.uniform(*A["sweep"]) * A["dir"]
+    sweep = (rnd.uniform(*A["sweep"]) + extra) * A["dir"]
     tilt = rnd.uniform(0, math.pi)
     nr, nw = Noise(rnd), Noise(rnd)
     wscale = WIDTH * (A["w"][0] + rnd.uniform(-A["w"][1], A["w"][1]))
@@ -148,8 +150,8 @@ def grid_path():
     return "".join(f"M0,{v} L108,{v} M{v},0 L{v},108 " for v in LINES).strip()
 
 
-STONE_SHAPES = [(LINES[c], LINES[r], artist, brush_ring(LINES[c], LINES[r], artist, seed))
-                for c, r, artist, seed in STONES]
+STONE_SHAPES = [(LINES[c], LINES[r], artist, brush_ring(LINES[c], LINES[r], artist, seed, extra))
+                for c, r, artist, seed, extra in STONES]
 
 # ---- Android vector drawables ------------------------------------------------------------
 
