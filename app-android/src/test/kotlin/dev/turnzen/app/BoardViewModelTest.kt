@@ -1024,15 +1024,19 @@ class BoardViewModelTest : MainDispatcherTest() {
             h.start(scoringGame)
             advanceUntilIdle()
 
+            // Written on the board, as with a stone, and seen again in the dialog.
+            assertTrue(h.vm.state.value.canComment)
+            h.vm.onCommentChange("Is this dead?")
             h.vm.toggleDead(strandedStone)
             h.vm.askSendMarks()
-            assertEquals("", h.vm.state.value.confirmationComment)
+            assertEquals("Is this dead?", h.vm.state.value.confirmationComment)
             h.vm.onConfirmationCommentChange("  That stone can't live  ")
             h.vm.confirm()
             advanceUntilIdle()
 
             assertEquals(listOf<String?>("That stone can't live"), comments)
             assertEquals("", h.vm.state.value.confirmationComment)
+            assertEquals("", h.vm.state.value.commentDraft)
             assertEquals(listOf(scoringGame), h.sent)
         }
 

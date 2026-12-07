@@ -463,12 +463,13 @@ data class BoardUiState(
         get() = isMyTurn && detail != null && !sending && !loading
 
     /**
-     * A comment goes with a move, so it can be written exactly when a move can be made. Known
+     * A comment goes with a move, so it can be written exactly when a move can be made — in
+     * the scoring phase too, where it goes with the marks sent or the score accepted. Known
      * from the preview already, so the row is there from the start and never pushes the action
      * row down under a finger once the record arrives.
      */
     val canComment: Boolean
-        get() = isMyTurn && !isFinished && !isScoring
+        get() = isMyTurn && !isFinished
 
     /** The field shows once opened, and stays while it holds something. */
     val showCommentField: Boolean
@@ -1008,14 +1009,24 @@ class BoardViewModel(
     fun askSendMarks() {
         val s = _state.value
         if (s.canSettleScore && s.scoring?.changed == true) {
-            _state.update { it.copy(confirmation = PendingConfirmation.SEND_MARKS, confirmationComment = "") }
+            _state.update {
+                it.copy(
+                    confirmation = PendingConfirmation.SEND_MARKS,
+                    confirmationComment = it.commentDraft,
+                )
+            }
         }
     }
 
     fun askAcceptScore() {
         val s = _state.value
         if (s.canSettleScore && s.scoring?.changed == false) {
-            _state.update { it.copy(confirmation = PendingConfirmation.ACCEPT_SCORE, confirmationComment = "") }
+            _state.update {
+                it.copy(
+                    confirmation = PendingConfirmation.ACCEPT_SCORE,
+                    confirmationComment = it.commentDraft,
+                )
+            }
         }
     }
 
@@ -1039,7 +1050,7 @@ class BoardViewModel(
                         it.disputeScore(gameId, detail.summary.moveToken, taps, comment)
                     }
                 }
-                _state.update { it.copy(sending = false) }
+                _state.update { it.copy(sending = false, commentDraft = "", writingComment = false) }
                 delay(600)
                 onMoveSent(gameId)
                 games.onMovePlayed(gameId, detail.summary.moveNumber + 1)
