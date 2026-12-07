@@ -43,8 +43,8 @@ It is meant as the starting context for Claude Code sessions on this project.
 Build a modern, well-designed Go client, launching with support for the
 [Dragon Go Server](https://www.dragongoserver.net/) (DGS), a correspondence Go
 (Baduk/Weiqi) server. Primary motivation: the existing DGS Android clients are outdated
-and have poor UX. Personal daily use is the main success criterion; a wider public release
-(F-Droid, possibly Play Store) is a stretch goal, not the primary bar for success.
+and have poor UX. Personal daily use is the main success criterion. The long-term plan is
+a public release on Google Play (decided December 2026); F-Droid may come alongside it.
 
 The project is explicitly designed from day one to eventually support:
 - **Additional correspondence Go servers** beyond DGS.
@@ -1062,7 +1062,9 @@ instant messaging (post-MVP item 18). Decided and built the same day:
 - **Play Store**: also viable in parallel; no reason to pick only one. One-time $25
   developer registration fee, stricter review, wider default reach (but irrelevant at this
   audience size). App name "Turnzen," package id per the naming conventions above.
-- **GitHub Releases (in use, for Obtainium)**: pushing a tag `vX.Y.Z` runs
+- **GitHub Releases (in use, for development builds via Obtainium)**: Obtainium is the
+  owner's development channel only, not the public distribution, which is meant to be Play.
+  Pushing pushing a tag `vX.Y.Z` runs
   `.github/workflows/release.yml`, which builds the preview APK (shrunk, signed with the
   committed test key) with `-Pturnzen.version=X.Y.Z` and attaches it as `turnzen-vX.Y.Z.apk`
   to a release of that name. versionCode is `X*10000 + Y*100 + Z`, so each tag installs as an
