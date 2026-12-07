@@ -508,10 +508,13 @@ class OgsClient(
         id: GameId,
         token: MoveToken,
         toggle: List<Point>,
+        comment: String?,
     ) {
         val me = myId()
-        inGame(id, token) { gamedata ->
+        val message = comment?.trim().orEmpty()
+        inGame(id, token, chat = message.isNotEmpty()) { gamedata ->
             val marks = shownMarks(id, gamedata)
+            sayFirst(message, gamedata, me)
             val dead = OgsStoneRemoval.state(marks, toggle).deadStones
             val wanted = marks.marked - (marks.dead - dead) + (dead - marks.dead)
             var held = marks.marked
@@ -547,13 +550,30 @@ class OgsClient(
     override suspend fun acceptScore(
         id: GameId,
         token: MoveToken,
+        comment: String?,
     ) {
         val me = myId()
-        inGame(id, token) { gamedata ->
-            acceptMarks(shownMarks(id, gamedata).encoded, me)
+        val message = comment?.trim().orEmpty()
+        inGame(id, token, chat = message.isNotEmpty()) { gamedata ->
+            val marks = shownMarks(id, gamedata)
+            sayFirst(message, gamedata, me)
+            acceptMarks(marks.encoded, me)
         }
         shownMarks.remove(id.value)
         overview = null
+    }
+
+    /**
+     * The message that goes with marks, said before them while the game is still running —
+     * accepting may end it, and then the players' channel is no longer the one being read.
+     */
+    private suspend fun OgsRealtime.GameConnection.sayFirst(
+        message: String,
+        gamedata: JsonObject,
+        me: Long,
+    ) {
+        if (message.isEmpty()) return
+        say(message, gamedata.arr("moves")?.size ?: 0, me)
     }
 
     /** The marks [gamedata] holds, provided they are the ones [scoreState] showed the user. */

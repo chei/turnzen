@@ -644,7 +644,10 @@ The two servers mean different things by a comment, and the model is cut to fit 
   client waits (at most ten seconds) for it to come back. The move is already made by then,
   so a chat line that fails or does not come back is not reported as a failed send. A resignation's comment is the DGS `resign` command's `msg`; on OGS it is
   a `main` chat line sent *before* `game/resign`, pinned to the last move, so it is said while
-  the game is still being played. Off-turn chat (possible on OGS only) is not offered yet.
+  the game is still being played. Sending marks and accepting the score work the same way:
+  their confirmation dialogs hold a comment field too (empty, since the board's own field is
+  not offered while scoring), which is the DGS `score` command's `msg` and on OGS a `main`
+  chat line sent before the marks or the acceptance. Off-turn chat (possible on OGS only) is not offered yet.
 - **DGS's own view needs `owned_comments=1`**, which also appends the user's private game
   notes to the last node as `Notes - <name as in PB/PW>:`. They are cut off under the user's
   own name only, so a message that happens to contain the words stays whole.

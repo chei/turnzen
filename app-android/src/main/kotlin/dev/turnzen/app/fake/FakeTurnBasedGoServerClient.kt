@@ -230,9 +230,7 @@ class FakeTurnBasedGoServerClient(
         requireSession()
         val g = find(id)
         if (token.value != g.moveId.toString()) throw GoServerException.StaleGame()
-        comment?.trim()?.takeIf { it.isNotEmpty() }?.let {
-            g.comments += GameComment(g.record.moves.size, g.myColor, it)
-        }
+        g.addComment(comment)
         // A resigned game is over, so it leaves both lists exactly as it would on a real
         // server — and turns up in the archive, which is also what a real server does.
         g.finish(GameResult(g.myColor.opposite, null, ResultReason.RESIGNATION))
@@ -259,11 +257,13 @@ class FakeTurnBasedGoServerClient(
         id: GameId,
         token: MoveToken,
         toggle: List<Point>,
+        comment: String?,
     ) {
         delay(latencyMillis)
         requireSession()
         val g = requireScoring(id)
         if (token.value != g.moveId.toString()) throw GoServerException.StaleGame()
+        g.addComment(comment)
         val marked = g.toggled(toggle)
         g.dead.clear()
         g.dead += marked
@@ -276,13 +276,22 @@ class FakeTurnBasedGoServerClient(
     override suspend fun acceptScore(
         id: GameId,
         token: MoveToken,
+        comment: String?,
     ) {
         delay(latencyMillis)
         requireSession()
         val g = requireScoring(id)
         if (token.value != g.moveId.toString()) throw GoServerException.StaleGame()
+        g.addComment(comment)
         // The demo opponent always agrees, so accepting finishes the game.
         g.finish(g.stateFor(g.dead).result)
+    }
+
+    /** Keeps the user's message at the current position, as a server stores it with the act. */
+    private fun FakeGame.addComment(comment: String?) {
+        comment?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            comments += GameComment(record.moves.size, myColor, it)
+        }
     }
 
     /** Ends a game: out of the running list, in at the top of the archive. */

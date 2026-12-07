@@ -1004,6 +1004,39 @@ class BoardViewModelTest : MainDispatcherTest() {
         }
 
     @Test
+    fun `sending marks takes the message written in its dialog`() =
+        runTest(dispatcher) {
+            val comments = ArrayList<String?>()
+            val fake = FakeTurnBasedGoServerClient(latencyMillis = 0)
+            val recording =
+                object : TurnBasedGoServerClient by fake {
+                    override suspend fun disputeScore(
+                        id: GameId,
+                        token: MoveToken,
+                        toggle: List<Point>,
+                        comment: String?,
+                    ) {
+                        comments += comment
+                        fake.disputeScore(id, token, toggle, comment)
+                    }
+                }
+            val h = Harness(recording)
+            h.start(scoringGame)
+            advanceUntilIdle()
+
+            h.vm.toggleDead(strandedStone)
+            h.vm.askSendMarks()
+            assertEquals("", h.vm.state.value.confirmationComment)
+            h.vm.onConfirmationCommentChange("  That stone can't live  ")
+            h.vm.confirm()
+            advanceUntilIdle()
+
+            assertEquals(listOf<String?>("That stone can't live"), comments)
+            assertEquals("", h.vm.state.value.confirmationComment)
+            assertEquals(listOf(scoringGame), h.sent)
+        }
+
+    @Test
     fun `accepting the score is offered only when the marks are untouched, and ends the game`() =
         runTest(dispatcher) {
             val client = FakeTurnBasedGoServerClient(latencyMillis = 0)

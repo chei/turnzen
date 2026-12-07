@@ -206,7 +206,7 @@ data class BoardUiState(
     /** The comment field is open under the action row. */
     val writingComment: Boolean = false,
     /**
-     * The comment in the pass or resign dialog, which is what goes with that act. It starts as
+     * The comment in the pass, resign or scoring dialog, which is what goes with that act. It starts as
      * [commentDraft], so a comment written on the board is seen before it is sent, and is the
      * dialog's own copy: cancelling leaves the draft as it was.
      */
@@ -1008,34 +1008,35 @@ class BoardViewModel(
     fun askSendMarks() {
         val s = _state.value
         if (s.canSettleScore && s.scoring?.changed == true) {
-            _state.update { it.copy(confirmation = PendingConfirmation.SEND_MARKS) }
+            _state.update { it.copy(confirmation = PendingConfirmation.SEND_MARKS, confirmationComment = "") }
         }
     }
 
     fun askAcceptScore() {
         val s = _state.value
         if (s.canSettleScore && s.scoring?.changed == false) {
-            _state.update { it.copy(confirmation = PendingConfirmation.ACCEPT_SCORE) }
+            _state.update { it.copy(confirmation = PendingConfirmation.ACCEPT_SCORE, confirmationComment = "") }
         }
     }
 
     /**
      * Sends the marks the user made as a disagreement with the current ones, or agrees with
-     * the score as it stands. Both are moves in the scoring phase — the turn passes — so both
+     * the score as it stands, with the message written in the confirmation, if any. Both are moves in the scoring phase — the turn passes — so both
      * step the queue on exactly as sending a stone does.
      */
     private fun settleScore(accept: Boolean) {
         val s = _state.value
         val detail = s.detail ?: return
         val taps = s.scoring?.taps.orEmpty()
-        _state.update { it.copy(confirmation = null, sending = true, notice = null) }
+        val comment = s.confirmationComment.trim().ifEmpty { null }
+        _state.update { it.copy(confirmation = null, confirmationComment = "", sending = true, notice = null) }
         viewModelScope.launch {
             try {
                 session.call {
                     if (accept) {
-                        it.acceptScore(gameId, detail.summary.moveToken)
+                        it.acceptScore(gameId, detail.summary.moveToken, comment)
                     } else {
-                        it.disputeScore(gameId, detail.summary.moveToken, taps)
+                        it.disputeScore(gameId, detail.summary.moveToken, taps, comment)
                     }
                 }
                 _state.update { it.copy(sending = false) }
@@ -1196,7 +1197,7 @@ class BoardViewModel(
 
     fun cancelConfirmation() = _state.update { it.copy(confirmation = null, confirmationComment = "") }
 
-    /** The comment field in the pass or resign dialog. */
+    /** The comment field in the pass, resign or scoring dialog. */
     fun onConfirmationCommentChange(text: String) = _state.update { it.copy(confirmationComment = text) }
 
     /** Opens the comment field under the action row. */
