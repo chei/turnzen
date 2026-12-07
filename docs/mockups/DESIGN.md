@@ -350,9 +350,13 @@ Use tabular figures for time and move counts so columns don't jitter.
   and an outlined button), then "No account? Register on …". The one primary button is
   Continue at the bottom, enabled once any server is signed in. Settings shows the same panels
   in place of its old Account group.
-- **Empty state**: an ensō — one ink brush circle, left open, running dry at the end — and
-  "No games waiting for you": this is a good state, not an error. The All and Finished tabs,
-  when empty, keep one white stone.
+- **Empty state**: an ensō and "No games waiting for you" — this is a good state, not an
+  error. The ensō is painted, not drawn: one stroke of a loaded brush, a few hundred bristles
+  each with its own ink, pooled at the lower-left start, lighter over the top, then running
+  dry and splitting into "flying white" just past the start. Classic proportions — a ring,
+  not a stone: the stroke is about a quarter of the radius. 220dp wide, in `ink` (it is an
+  alpha mask tinted by the theme). `generate_enso.py` paints it (`enso.png` is its preview).
+  The All and Finished tabs, when empty, keep one white stone.
 - **Server problems** come in two tones. The ones the user waits out — the server cannot be
   reached, or it asked us to slow down — are a *state*, not an error: `ink2`, never
   `urgent`, always with a way to retry. A correspondence app that could not reach the server
