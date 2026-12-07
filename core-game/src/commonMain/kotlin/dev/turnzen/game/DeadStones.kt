@@ -117,8 +117,9 @@ object DeadStones {
      * both sides fill the space about equally and the stones come out even. Those undecided
      * chains get a second look ([walledIn]): dead when everything around them is a wall of
      * the opponent's living stones, nothing of their own colour that lives can be reached, and
-     * they have not made two eyes or a territory. A seki stays alive on both counts — random play kills each
-     * side about half the time, and each group's surroundings include the other, undecided one.
+     * they have not made two eyes or a territory. A seki usually stays alive on both counts — random play
+     * kills each side about half the time, and each group's surroundings include the other, undecided
+     * one — and when random play does call one side dead, a last check ([inSeki]) brings it back.
      */
     fun guess(
         position: Position,
@@ -159,7 +160,40 @@ object DeadStones {
                 Status.ALIVE -> Unit
             }
         }
+        // Random play fills liberties a player would never fill, so it can lose a seki.
+        for (chain in chains) {
+            if (chain.first() in dead && inSeki(board, dead, chain)) dead -= chain
+        }
         return dead
+    }
+
+    /**
+     * True when the opponent cannot take a liberty from [chain]: it has two or more, and a
+     * stone on any of them captures nothing and leaves one of the opponent's living chains
+     * with a single liberty, for [chain] to capture. That is a seki, whatever random play made
+     * of it. A new stone alone in atari does not count: throwing one into an eye is how a
+     * group without two eyes is killed.
+     */
+    private fun inSeki(
+        board: Board,
+        dead: Set<Point>,
+        chain: Set<Point>,
+    ): Boolean {
+        val color = board[chain.first()] ?: return false
+        val liberties = board.liberties(chain)
+        if (liberties.size < 2) return false
+        for (liberty in liberties) {
+            val after = board.with(liberty, color.opposite)
+            val captures =
+                board.neighbors(liberty).any {
+                    after[it] == color && after.liberties(after.group(it)).isEmpty()
+                }
+            if (captures) return false
+            val filler = after.group(liberty)
+            if (after.liberties(filler).size >= 2) return false
+            if (filler.none { it != liberty && it !in dead }) return false
+        }
+        return true
     }
 
     /**

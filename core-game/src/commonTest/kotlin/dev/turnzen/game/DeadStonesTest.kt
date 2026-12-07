@@ -142,6 +142,48 @@ class DeadStonesTest {
     }
 
     @Test
+    fun `stones in seki with a living group short of liberties are left alone`() {
+        // A finished 9x9 game (DGS). White's H8-J8-J7-J6 has two liberties, H6 and J9; black
+        // cannot fill either: H6 leaves black's big group with G9 alone, J9 leaves H9 with G9
+        // alone. Random play kills the white corner more often than not; it is a seki. The
+        // white stone on B2 is dead.
+        val b =
+            board(
+                "..OXXX.X.",
+                ".O.OXXXOO",
+                "O..OXOXXO",
+                "XOOOOOX.O",
+                "XXXXOOXXX",
+                "X..XXXOXX",
+                ".X.XOOOOX",
+                ".OXXO.O.O",
+                "..XOO....",
+            )
+        val guess = DeadStones.guess(Position(b, StoneColor.WHITE))
+        assertTrue(guess.intersect(points(9, "H8", "J8", "J7", "J6")).isEmpty(), "$guess")
+        assertTrue(at("B2", 9) in guess, "$guess")
+    }
+
+    @Test
+    fun `a dead group whose eye the opponent can throw into is still dead`() {
+        // White's three stones in the corner have one two-point eye and no other liberty: black
+        // throwing a stone into it is a self-atari of a new stone, not of a living group.
+        val b =
+            board(
+                "..OX.....",
+                "OOOX.....",
+                "XXXX.....",
+                ".........",
+                ".........",
+                ".........",
+                ".........",
+                ".........",
+                ".........",
+            )
+        assertEquals(points(9, "C9", "A8", "B8", "C8"), DeadStones.guess(Position(b, StoneColor.BLACK)))
+    }
+
+    @Test
     fun `stones with room inside the opponent's territory are still guessed dead`() {
         // Too much room for random play to settle: the second look at what walls them in does.
         val b =
