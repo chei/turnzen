@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Generate Turnzen MVP screen mockups as SVG (390x844 phone frame)."""
 import colorsys
+import math
 import os
 
 W, H = 390, 844
@@ -69,6 +70,43 @@ def hairline(y, x1=20, x2=W - 20):
 
 def stone_icon(cx, cy, r, color):
     return f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{color}" stroke="{INK}" stroke-width="1"/>'
+
+
+def enso(cx, cy, r, color=None):
+    """The ensō over "No games waiting for you": one brush stroke, left open, running dry at
+    the end. Same shape as Enso.kt in the app."""
+    color = color or INK
+    W_ = r * 0.26
+    start, sweep = math.radians(115), math.radians(325)
+
+    def pt(t, off):
+        a = start + sweep * t
+        rr = r * (1 + 0.03 * math.sin(2 * math.pi * t * 1.4 + 0.6) - 0.02 * t) + off
+        return cx + rr * math.cos(a), cy + rr * math.sin(a)
+
+    def width(t):
+        head = 0.75 + 0.25 * min(1, t / 0.06) ** 0.5
+        body = 0.8 + 0.2 * math.cos(2 * math.pi * (t - 0.08) * 1.2)
+        return W_ * head * body
+
+    def strand(lo, hi, end, n=120):
+        outer, inner = [], []
+        mid = (lo + hi) / 2
+        for i in range(n + 1):
+            t = end * i / n
+            w = width(t)
+            taper = max(0.0, (end - t) / 0.22) ** 0.8 if t > end - 0.22 else 1.0
+            half = (hi - lo) / 2 * taper
+            outer.append(pt(t, w * (mid + half - 0.5)))
+            inner.append(pt(t, w * (mid - half - 0.5)))
+        d = "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in outer + inner[::-1]) + "Z"
+        return f'<path d="{d}" fill="{color}"/>'
+
+    s = strand(0, 1, 0.86)
+    for lo, hi, end in [(0, 0.22, 0.97), (0.28, 0.45, 0.93), (0.52, 0.66, 1.0), (0.72, 0.86, 0.95), (0.9, 1.0, 0.9)]:
+        s += strand(lo, hi, end)
+    x, y = pt(0, 0)
+    return s + f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{width(0) / 2:.1f}" fill="{color}"/>'
 
 
 def settings_title():
@@ -239,7 +277,7 @@ def screen_games(empty=False, offline=False):
     s = frame_open() + status_bar()
     s += text(20, 88, "Your move", 26, 600)
     if empty:
-        s += stone_icon(W / 2, 370, 22, WHITE)
+        s += enso(W / 2, 350, 48)
         s += text(W / 2, 430, "No games waiting for you", 17, 500, INK, "middle")
         return s + "</svg>"
     if offline:
