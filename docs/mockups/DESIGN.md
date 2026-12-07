@@ -391,8 +391,9 @@ Use tabular figures for time and move counts so columns don't jitter.
   without vertical padding so it fits the headline's line and the panel never grows.
   The action row keeps Skip, and the right slot settles the score: **Send marks** while the
   user has marked something (it is a move — the opponent reviews it and the turn passes),
-  **Accept score** when the marks are untouched. Both are confirmed, and the dialog holds an optional message,
-  as the pass and resign dialogs do.
+  **Accept score** when the marks are untouched. Send marks goes at once, as Send does, with
+  the board's comment; Accept score, which can end the game, is confirmed, and its dialog
+  holds an optional message, as the pass and resign dialogs do.
   While the opponent has the turn the slot says "Waiting for opponent" in `ink2`, in place of
   the button it explains the absence of.
   The figure shown is the server's own score while the marks are untouched — it is the score

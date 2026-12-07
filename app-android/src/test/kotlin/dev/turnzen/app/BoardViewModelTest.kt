@@ -992,9 +992,9 @@ class BoardViewModelTest : MainDispatcherTest() {
 
             val token = assertNotNull(h.vm.state.value.detail).summary.moveToken
             h.vm.toggleDead(strandedStone)
-            h.vm.askSendMarks()
-            assertEquals(PendingConfirmation.SEND_MARKS, h.vm.state.value.confirmation)
-            h.vm.confirm()
+            h.vm.sendMarks()
+            // No confirmation: the marks are a move, sent at once like a stone.
+            assertNull(h.vm.state.value.confirmation)
             advanceUntilIdle()
 
             // The server now holds the mark, and the game moved on like any other move.
@@ -1004,7 +1004,7 @@ class BoardViewModelTest : MainDispatcherTest() {
         }
 
     @Test
-    fun `sending marks takes the message written in its dialog`() =
+    fun `sending marks takes the comment written on the board`() =
         runTest(dispatcher) {
             val comments = ArrayList<String?>()
             val fake = FakeTurnBasedGoServerClient(latencyMillis = 0)
@@ -1024,18 +1024,14 @@ class BoardViewModelTest : MainDispatcherTest() {
             h.start(scoringGame)
             advanceUntilIdle()
 
-            // Written on the board, as with a stone, and seen again in the dialog.
+            // Written on the board, as with a stone, and sent with the marks.
             assertTrue(h.vm.state.value.canComment)
-            h.vm.onCommentChange("Is this dead?")
+            h.vm.onCommentChange("  That stone can't live  ")
             h.vm.toggleDead(strandedStone)
-            h.vm.askSendMarks()
-            assertEquals("Is this dead?", h.vm.state.value.confirmationComment)
-            h.vm.onConfirmationCommentChange("  That stone can't live  ")
-            h.vm.confirm()
+            h.vm.sendMarks()
             advanceUntilIdle()
 
             assertEquals(listOf<String?>("That stone can't live"), comments)
-            assertEquals("", h.vm.state.value.confirmationComment)
             assertEquals("", h.vm.state.value.commentDraft)
             assertEquals(listOf(scoringGame), h.sent)
         }

@@ -492,7 +492,7 @@ fun BoardScreen(
                                         scoring.changed -> stringResource(R.string.score_send_marks)
                                         else -> stringResource(R.string.score_accept)
                                     },
-                                onClick = if (scoring.changed) viewModel::askSendMarks else viewModel::askAcceptScore,
+                                onClick = if (scoring.changed) viewModel::sendMarks else viewModel::askAcceptScore,
                                 primary = true,
                                 enabled = state.canSettleScore,
                                 modifier = Modifier.weight(1f),
@@ -647,18 +647,6 @@ fun BoardScreen(
                 text = null,
                 confirmLabel = stringResource(R.string.board_resign),
                 confirmColor = colors.urgent,
-                onConfirm = viewModel::confirm,
-                onDismiss = viewModel::cancelConfirmation,
-                comment = state.confirmationComment,
-                onCommentChange = viewModel::onConfirmationCommentChange,
-            )
-        }
-
-        PendingConfirmation.SEND_MARKS -> {
-            Confirmation(
-                title = stringResource(R.string.score_send_marks_question),
-                text = null,
-                confirmLabel = stringResource(R.string.score_send_marks),
                 onConfirm = viewModel::confirm,
                 onDismiss = viewModel::cancelConfirmation,
                 comment = state.confirmationComment,

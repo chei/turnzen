@@ -51,7 +51,7 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
-enum class PendingConfirmation { PASS, RESIGN, SEND_MARKS, ACCEPT_SCORE }
+enum class PendingConfirmation { PASS, RESIGN, ACCEPT_SCORE }
 
 /** Something that happened in the game and left no stone on the board to show for it. */
 enum class BoardEventKind {
@@ -1006,16 +1006,14 @@ class BoardViewModel(
         }
     }
 
-    fun askSendMarks() {
+    /**
+     * Sends the marks at once, with the board's comment, as Send does a stone: it is a move
+     * like any other — the opponent reviews the marks — so it needs no confirmation. Only
+     * accepting, which can end the game, asks first.
+     */
+    fun sendMarks() {
         val s = _state.value
-        if (s.canSettleScore && s.scoring?.changed == true) {
-            _state.update {
-                it.copy(
-                    confirmation = PendingConfirmation.SEND_MARKS,
-                    confirmationComment = it.commentDraft,
-                )
-            }
-        }
+        if (s.canSettleScore && s.scoring?.changed == true) settleScore(accept = false, s.commentDraft)
     }
 
     fun askAcceptScore() {
@@ -1032,22 +1030,25 @@ class BoardViewModel(
 
     /**
      * Sends the marks the user made as a disagreement with the current ones, or agrees with
-     * the score as it stands, with the message written in the confirmation, if any. Both are moves in the scoring phase — the turn passes — so both
-     * step the queue on exactly as sending a stone does.
+     * the score as it stands, with [comment], if any. Both are moves in the scoring phase —
+     * the turn passes — so both step the queue on exactly as sending a stone does.
      */
-    private fun settleScore(accept: Boolean) {
+    private fun settleScore(
+        accept: Boolean,
+        comment: String,
+    ) {
         val s = _state.value
         val detail = s.detail ?: return
         val taps = s.scoring?.taps.orEmpty()
-        val comment = s.confirmationComment.trim().ifEmpty { null }
+        val message = comment.trim().ifEmpty { null }
         _state.update { it.copy(confirmation = null, confirmationComment = "", sending = true, notice = null) }
         viewModelScope.launch {
             try {
                 session.call {
                     if (accept) {
-                        it.acceptScore(gameId, detail.summary.moveToken, comment)
+                        it.acceptScore(gameId, detail.summary.moveToken, message)
                     } else {
-                        it.disputeScore(gameId, detail.summary.moveToken, taps, comment)
+                        it.disputeScore(gameId, detail.summary.moveToken, taps, message)
                     }
                 }
                 _state.update { it.copy(sending = false, commentDraft = "", writingComment = false) }
@@ -1233,8 +1234,7 @@ class BoardViewModel(
         when (s.confirmation) {
             PendingConfirmation.PASS -> submit(Move.Pass, s.confirmationComment)
             PendingConfirmation.RESIGN -> resign()
-            PendingConfirmation.SEND_MARKS -> settleScore(accept = false)
-            PendingConfirmation.ACCEPT_SCORE -> settleScore(accept = true)
+            PendingConfirmation.ACCEPT_SCORE -> settleScore(accept = true, s.confirmationComment)
             null -> Unit
         }
     }

@@ -101,7 +101,6 @@
     <string name="score_waiting">Waiting for opponent</string>
     <string name="score_reset">Reset marks</string>
     <string name="score_send_marks">Send marks</string>
-    <string name="score_send_marks_question">Send these marks?</string>
     <string name="score_accept">Accept score</string>
     <string name="score_accept_question">Accept the score?</string>
     <string name="score_winning">You\'re winning by %1$s</string>
