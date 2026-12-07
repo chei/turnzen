@@ -863,7 +863,41 @@ Decided with the owner on 6 December 2026; it replaces the block on "Your turn".
 - **Notifications are for players' messages only.** The server's messages are about games,
   whose own notification already tells of them; two notifications for one event were
   noise. A notification for several messages opens the Messages screen; for one, that
-  message.
+  message (its conversation, since 7 December 2026).
+
+### Conversations as chats (7 December 2026)
+
+The owner asked to turn the Players and Sent tabs, letters in the manner of e-mail, into
+instant messaging (post-MVP item 18). Decided and built the same day:
+
+- **Two tabs: Players and Server.** Sent is gone: what the user wrote stands in its
+  conversation. Server stays a log, its messages opened in the sheet as before.
+- **Players lists conversations, one row per player** (per server and player id), the one
+  with the newest message first: the player's picture and name, the last thing said ("You: "
+  before the user's own; an invitation as Turnzen words it), how long ago, and the unread
+  dot. A conversation is put together from the received folder (players' messages) and the
+  Sent folder (its `to` names the player); DGS's threads are ignored, so a player who starts
+  a new message instead of replying stays in the same conversation. "Load older" loads both
+  folders further, and also stands at the top of an open chat.
+- **Tapping a row opens the chat**, full screen over the tabs, back arrow and back gesture
+  closing it: their bubbles on the left, the user's on the right, newest at the bottom, a
+  centred day line ("Today", "Yesterday", "Thu 3 Dec") over each day's first message, the
+  time under each text. Subjects follow "Subjects in the chat" under item 18.
+- **Opening a chat reads it**: every unread message of theirs in it is moved to the main
+  folder, as opening a message did. "Mark as unread" in the chat's header puts their newest
+  message back, and closes the chat; it is shown only while nothing in it is unread.
+- **Writing**: a field and Send at the foot. Send replies (`send_msg` with `mid`) to their
+  newest message that can be answered, with "Re: " and its subject; the chat stays open, the
+  field empties, and the Sent folder is fetched again from the newest so the reply appears
+  as the last bubble. DGS sends only replies, so a conversation with nothing of theirs to
+  answer (only the user's own messages loaded) shows a line saying so instead of the field.
+- **An invitation is a card across the chat**, not a bubble: Turnzen's sentence for it, the
+  game's settings, what the player wrote, and Decline / Accept while it is open. While one is
+  open the field is the message that goes with the answer ("Message with your answer
+  (optional)"), and Send is not offered.
+- Not done: starting a conversation with a new player (no `send_msg` without `mid` yet),
+  choosing a new subject, and refreshing an open chat while it is on screen (the lists are
+  fetched when the screen opens, as before).
 
 ### As built (October 2026)
 
@@ -1477,7 +1511,8 @@ partly so the project could grow beyond Go (see Naming).
     against the variation: while they match it (the user sent its first stone and the
     opponent answered with the reply it expected), the rest of it waits ahead of the new
     current position; once they differ, it is dropped.
-18. **Messages as a chat** — *an idea (December 2026), not decided*: show the exchange with
+18. **Messages as a chat** — *decided and built 7 December 2026: see "Conversations as chats"
+    under "The Messages screen"; the reasoning below is kept for the record.* Show the exchange with
     one player as a conversation, the way instant messaging does (their messages and the
     user's in one thread, newest at the bottom, a reply field under it), rather than as
     separate letters in Players and Sent. The owner finds instant messaging a pleasanter

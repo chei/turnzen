@@ -151,10 +151,24 @@ Use tabular figures for time and move counts so columns don't jitter.
   has a mailbox: an envelope drawn in `ink2` (1.6dp strokes, 24dp in a 48dp target). Unread
   messages from players show as a pill at its top end: `accent`, white figures at 10sp,
   "99+" past 99, ringed 2dp in `surface`. It opens **Messages**, a detail like Settings:
-  back arrow and title, then three tabs styled as the games tabs (Players, Server, Sent).
-  Rows are shaped like game rows; an unread one has a bold title and an 8dp `accent` dot
-  before its time. "Load older" is an outlined pill, 200dp, centred under the last row —
-  the same button closes the Finished tab.
+  back arrow and title, then two tabs styled as the games tabs (Players, Server; until
+  7 December 2026 a third, Sent). Rows are shaped like game rows; an unread one has a bold
+  title and an 8dp `accent` dot before its time. On Players a row is a conversation: the
+  player (rank) as its title, the last thing said as its second line, "You: " before the
+  user's own. "Load older" is an outlined pill, 200dp, centred under the last row — the
+  same button closes the Finished tab. See `11-messages.svg`.
+- **Chat** (December 2026), a conversation opened from Players: back arrow, the player's
+  icon at 32dp, their name (rank) in `titleLarge` semibold over a server dot and their
+  display name and server in `ink2`; "Mark as unread" as an `accent` text action at the
+  end. A hairline, then the messages drawn bottom up, 20dp from the edges. Bubbles at most
+  78% of the width, 12dp × 8dp inside, 16dp corners with the one on the writer's side 4dp:
+  theirs left on `line`, the user's right on `accentSoft`, text `ink` in `bodyLarge`, the
+  time (`labelSmall`, `ink2`) at the bubble's end. A changed subject heads the bubble in
+  `bodyMedium` semibold `ink2`. 4dp between bubbles of one writer, 12dp when the writer
+  changes. Over each day's first message a centred `ink2` day line ("Today", "Yesterday",
+  "Thu 3 Dec", "3 Dec 2025"). An invitation is a card across the width: 1dp `line` border,
+  12dp corners, its pills inside. At the foot, under a hairline: the underlined field (as
+  the board's comment field) and a 96dp primary "Send" pill. See `11b-chat.svg`.
 - **Screen padding**: 20dp horizontal for everything except the board.
 - **On/off settings are Material switches** (November 2026), at the end of the row, the
   whole row the tap target and read by TalkBack as one switch: Android's own control, in

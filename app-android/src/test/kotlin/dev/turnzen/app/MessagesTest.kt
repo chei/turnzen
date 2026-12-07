@@ -5,6 +5,7 @@ import dev.turnzen.app.data.GamesStore
 import dev.turnzen.app.data.MessagesStore
 import dev.turnzen.app.fake.FakeTurnBasedGoServerClient
 import dev.turnzen.app.ui.games.GamesViewModel
+import dev.turnzen.app.ui.messages.Conversations
 import dev.turnzen.app.ui.messages.MessageWording
 import dev.turnzen.app.ui.messages.MessagesTab
 import dev.turnzen.app.ui.messages.MessagesViewModel
@@ -194,7 +195,7 @@ class MessagesTest : MainDispatcherTest() {
         }
 
     @Test
-    fun `the Messages screen splits players from the server, pages, and reads on opening`() =
+    fun `the players' messages are conversations, one per player, with what the user sent`() =
         runTest(dispatcher) {
             val session = sessionFor(demo()).also { it.signIn(Credentials("demo", "pw")) }
             val accounts = Accounts(listOf(session))
@@ -206,76 +207,163 @@ class MessagesTest : MainDispatcherTest() {
             vm.onShown()
             vm.onTabShown(MessagesTab.PLAYERS)
             advanceUntilIdle()
-            // The demo holds 22 messages from players among 64: every page was needed to
-            // look for thirty, and there are no more.
-            val players = vm.state.value.list(MessagesTab.PLAYERS)
-            assertEquals(22, players.rows?.size)
-            assertTrue(players.rows!!.all { it.message.from != null })
-            assertEquals(false, players.hasMore)
+            // The demo's 22 messages from players, and the user's two, between three players;
+            // the newest conversation first: kito's invitation, then mkvtl's message.
+            val chats = vm.state.value.chats
+            assertEquals(listOf("kito", "mkvtl", "hana_go"), chats.conversations?.map { it.partner.handle })
+            assertEquals(24, chats.conversations!!.sumOf { it.entries.size })
+            assertEquals(false, chats.hasMore)
             assertEquals(2, vm.state.value.unreadFromPlayers)
 
-            vm.onTabShown(MessagesTab.SERVER)
+            val mkvtl = chats.conversations!!.single { it.partner.handle == "mkvtl" }
+            assertEquals(1, mkvtl.unread)
+            // Oldest first, as a chat reads; the user's reply among them, on their side.
+            val times = mkvtl.entries.map { it.message.sentAt!! }
+            assertEquals(times.sorted(), times)
+            assertEquals(
+                "Thanks, you too!",
+                mkvtl.entries
+                    .single { it.mine }
+                    .message.text,
+            )
+            // "About our game" again and again, then "Re: About our game": said once. Then
+            // "Our game", a new topic.
+            assertEquals(listOf("About our game", "Our game"), mkvtl.entries.mapNotNull { it.subject })
+
+            vm.openConversation(mkvtl.key)
             advanceUntilIdle()
             assertEquals(
-                42,
-                vm.state.value
-                    .list(MessagesTab.SERVER)
-                    .rows
-                    ?.size,
+                mkvtl.key,
+                vm.state.value.openChat
+                    ?.key,
             )
-
-            val conversation = players.rows!!.first { it.message.topic == MessageTopic.Conversation }
-            assertTrue(conversation.message.unread)
-            vm.open(conversation.message.id)
-            advanceUntilIdle()
-            assertNotNull(vm.state.value.openRow)
             assertEquals(1, vm.state.value.unreadFromPlayers)
             assertEquals(
-                false,
-                vm.state.value
-                    .list(MessagesTab.PLAYERS)
-                    .rows!!
-                    .first { it.message.id == conversation.message.id }
-                    .message.unread,
+                0,
+                vm.state.value.openChat!!
+                    .unread,
             )
 
-            vm.markUnread(conversation.message.id)
+            vm.markChatUnread()
             advanceUntilIdle()
-            assertNull(vm.state.value.openMessage)
+            assertNull(vm.state.value.openConversation)
             assertEquals(2, vm.state.value.unreadFromPlayers)
 
-            vm.onTabShown(MessagesTab.SENT)
+            vm.openConversation(mkvtl.key)
+            vm.onDraftChange("Safe travels!")
+            vm.send()
             advanceUntilIdle()
+            // The chat stays open, the field empties, and the reply is its newest line.
+            assertNull(vm.state.value.messageError)
+            assertEquals("", vm.state.value.draft)
+            val chat = assertNotNull(vm.state.value.openChat)
+            assertTrue(chat.last.mine)
+            assertEquals("Safe travels!", chat.last.message.text)
             assertEquals(
-                2,
-                vm.state.value
-                    .list(MessagesTab.SENT)
-                    .rows
-                    ?.size,
-            )
-            assertEquals(
-                "To mkvtl",
-                vm.state.value
-                    .list(MessagesTab.SENT)
-                    .rows!!
+                "mkvtl",
+                vm.state.value.chats.conversations!!
                     .first()
-                    .text.title,
+                    .partner.handle,
+            )
+        }
+
+    @Test
+    fun `an invitation is a card in its conversation, answered there with the draft`() =
+        runTest(dispatcher) {
+            val session = sessionFor(demo()).also { it.signIn(Credentials("demo", "pw")) }
+            val accounts = Accounts(listOf(session))
+            val vm = MessagesViewModel(accounts, GamesStore(accounts), MessagesStore(accounts))
+            backgroundScope.launch { vm.state.collect {} }
+
+            vm.onShown()
+            vm.onTabShown(MessagesTab.PLAYERS)
+            advanceUntilIdle()
+            val kito =
+                vm.state.value.chats.conversations!!
+                    .first()
+            val card = assertNotNull(kito.last.card)
+            assertEquals("kito invites you to a game", card.title)
+            assertNull(kito.last.subject)
+            assertNotNull(kito.openInvitation)
+
+            vm.openConversation(kito.key)
+            // Opening reads it, but an invitation stays unread until it is answered.
+            advanceUntilIdle()
+            assertTrue(
+                vm.state.value.openChat!!
+                    .last.message.unread,
             )
 
-            vm.open(conversation.message.id)
-            vm.reply(conversation.message.id, "Safe travels!")
+            vm.onDraftChange("Sorry, too busy.")
+            vm.answerInvitation(accept = false)
             advanceUntilIdle()
-            assertNull(vm.state.value.openMessage)
-            // The Sent folder starts again, with the reply at its head.
-            vm.onTabShown(MessagesTab.SENT)
-            advanceUntilIdle()
-            val sent =
-                vm.state.value
-                    .list(MessagesTab.SENT)
-                    .rows!!
-            assertEquals(3, sent.size)
-            assertEquals("Safe travels!", sent.first().message.text)
+            val chat = assertNotNull(vm.state.value.openChat)
+            assertNull(chat.openInvitation)
+            assertEquals("Sorry, too busy.", chat.last.message.text)
+            assertTrue(chat.last.mine)
         }
+
+    @Test
+    fun `a notification's message opens its conversation once it is listed`() =
+        runTest(dispatcher) {
+            val session = sessionFor(demo()).also { it.signIn(Credentials("demo", "pw")) }
+            val accounts = Accounts(listOf(session))
+            val vm = MessagesViewModel(accounts, GamesStore(accounts), MessagesStore(accounts))
+            backgroundScope.launch { vm.state.collect {} }
+
+            vm.onShown()
+            vm.openWhenListed(MessageId(dgs, "demo-msg-2"))
+            assertNull(vm.state.value.openConversation)
+            vm.onTabShown(MessagesTab.PLAYERS)
+            advanceUntilIdle()
+            assertEquals(
+                "mkvtl",
+                vm.state.value.openChat
+                    ?.partner
+                    ?.handle,
+            )
+        }
+
+    @Test
+    fun `a subject is shown when the topic changes, whatever its Re prefixes`() {
+        assertEquals("Komi", Conversations.subjectKey("Re: RE: re[2]:  Komi "))
+        assertEquals("", Conversations.subjectKey("Re:"))
+        assertEquals("Rematch?", Conversations.subjectKey("Rematch?"))
+
+        val them = MessageAuthor("22", "mkvtl")
+        val me = MessageAuthor("1", "demo")
+        var n = 0
+
+        fun msg(
+            subject: String,
+            from: MessageAuthor?,
+            to: MessageAuthor? = null,
+        ) = InboxMessage(
+            MessageId(dgs, "${++n}"),
+            from,
+            kotlin.time.Instant.fromEpochSeconds(n * 60L),
+            subject,
+            "text $n",
+            MessageTopic.Conversation,
+            canReply = from == them,
+            to = to,
+        )
+        val received = listOf(msg("Komi", them), msg("re: komi", them), msg("Rematch?", them), msg("Re:", them))
+        val sent =
+            listOf(
+                msg(
+                    "Re: Komi",
+                    me,
+                    them,
+                ).copy(id = MessageId(dgs, "10"), sentAt = kotlin.time.Instant.fromEpochSeconds(90)),
+            )
+        val chat = Conversations.build(received, sent).single()
+        // Komi (shown, the first), Re: Komi from the user (same), re: komi (same),
+        // Rematch? (new), Re: (empty, never shown).
+        assertEquals(listOf("Komi", null, null, "Rematch?", null), chat.entries.map { it.subject })
+        assertEquals(listOf(false, true, false, false, false), chat.entries.map { it.mine })
+        assertEquals("4", chat.replyTarget?.id?.value)
+    }
 
     @Test
     fun `load older brings thirty more of the tab's kind`() =
@@ -289,13 +377,13 @@ class MessagesTest : MainDispatcherTest() {
             vm.onTabShown(MessagesTab.SERVER)
             advanceUntilIdle()
             // One page of 50 held 33 of the server's: enough for the first thirty.
-            val first = vm.state.value.list(MessagesTab.SERVER)
+            val first = vm.state.value.server
             assertEquals(33, first.rows?.size)
             assertTrue(first.hasMore)
 
             vm.loadOlder(MessagesTab.SERVER)
             advanceUntilIdle()
-            val more = vm.state.value.list(MessagesTab.SERVER)
+            val more = vm.state.value.server
             assertEquals(42, more.rows?.size)
             assertEquals(false, more.hasMore)
         }

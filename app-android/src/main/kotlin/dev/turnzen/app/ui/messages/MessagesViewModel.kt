@@ -22,32 +22,18 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** The Messages screen's three lists. */
+/** The Messages screen's two lists. */
 enum class MessagesTab {
-    /** What players wrote, invitations included: the ones that may want an answer. */
+    /** The conversations with players, invitations included: the ones that may want an answer. */
     PLAYERS,
 
     /** The server's own messages: challenges, results, notices. A log. */
     SERVER,
-
-    /** What the user sent. */
-    SENT,
-    ;
-
-    val folder: MessageFolder
-        get() = if (this == SENT) MessageFolder.SENT else MessageFolder.RECEIVED
-
-    fun holds(message: InboxMessage): Boolean =
-        when (this) {
-            PLAYERS -> message.from != null
-            SERVER -> message.from == null
-            SENT -> true
-        }
 }
 
 /**
- * One message as a list shows it: the message, Turnzen's words for it, and where it leads —
- * the game it is about, or the server's page where it has to be answered.
+ * One of the server's messages as its list shows it: the message, Turnzen's words for it,
+ * and where it leads — the game it is about, or the server's page where it has to be answered.
  */
 data class MessageRow(
     val message: InboxMessage,
@@ -55,16 +41,15 @@ data class MessageRow(
     val game: GameId?,
     val webUrl: String?,
     /**
-     * Whose picture leads the row: the writer of a player's message (the recipient of a sent
-     * one), or for the server's own message the opponent in the game it is about. Null when
-     * neither is known.
+     * Whose picture leads the row: the opponent in the game the message is about. Null when
+     * there is none the app knows.
      */
     val person: Opponent? = null,
     /** The page of the tournament the message names ([MessageText.event]), for a link on its name. */
     val eventUrl: String? = null,
 )
 
-/** One tab's list, as far as it has been loaded. */
+/** The server's list, as far as it has been loaded. */
 data class MessagesList(
     /** Null until the first page has come. */
     val rows: List<MessageRow>? = null,
@@ -74,32 +59,46 @@ data class MessagesList(
     val problem: String? = null,
 )
 
+/** The conversations, as far as the two folders they are made from have been loaded. */
+data class ChatsList(
+    /** Null until both folders' first pages have come. */
+    val conversations: List<Conversation>? = null,
+    val hasMore: Boolean = false,
+    val loading: Boolean = false,
+    val problem: String? = null,
+)
+
 data class MessagesUiState(
-    val lists: Map<MessagesTab, MessagesList> = emptyMap(),
+    val chats: ChatsList = ChatsList(),
+    val server: MessagesList = MessagesList(),
     /** Unread messages from players: the count beside the Players tab and on the envelope. */
     val unreadFromPlayers: Int = 0,
     /** Unread messages from the server, for a quieter count beside its tab. */
     val unreadFromServer: Int = 0,
+    /** The conversation shown as a chat, over the tabs. */
+    val openConversation: ConversationKey? = null,
+    /** What the user is writing in the open chat. */
+    val draft: String = "",
+    /** The server message open in its sheet. */
     val openMessage: MessageId? = null,
-    /** An act on the open message is on its way to the server. */
+    /** An act in the open chat or sheet is on its way to the server. */
     val messageBusy: Boolean = false,
-    /** Why the last act on the open message did not work. */
+    /** Why the last act in the open chat or sheet did not work. */
     val messageError: String? = null,
 ) {
-    fun list(tab: MessagesTab): MessagesList = lists[tab] ?: MessagesList()
+    val openChat: Conversation?
+        get() = openConversation?.let { key -> chats.conversations?.firstOrNull { it.key == key } }
 
-    /** The row of [openMessage], from whichever list holds it. */
+    /** The row of [openMessage]. */
     val openRow: MessageRow?
-        get() =
-            openMessage?.let { id ->
-                lists.values.firstNotNullOfOrNull { list -> list.rows?.firstOrNull { it.message.id == id } }
-            }
+        get() = openMessage?.let { id -> server.rows?.firstOrNull { it.message.id == id } }
 }
 
 /**
- * The Messages screen: the received messages split into the players' and the server's, and
- * the sent ones, each loaded [PAGE] at a time, newest first. Opening a message reads it, here
- * and on its server; there is no separate "mark as read", only the way back ([markUnread]).
+ * The Messages screen: the players' messages as conversations, one per player, made from the
+ * received and the sent folders together, and the server's own messages as a log. Each is
+ * loaded [PAGE] messages at a time, newest first. Opening a chat reads what it holds, here
+ * and on the server; there is no separate "mark as read", only the way back ([markUnread]).
  */
 class MessagesViewModel(
     private val accounts: Accounts,
@@ -117,21 +116,37 @@ class MessagesViewModel(
 
     val state: StateFlow<MessagesUiState> =
         combine(inbox.mailbox, inbox.messages, loading, problems, transient) { mailbox, unread, busy, failed, t ->
+            val received = mailbox.received
             t.copy(
-                lists =
-                    MessagesTab.entries.associateWith { tab ->
-                        val held = mailbox.list(tab.folder)
-                        MessagesList(
-                            rows = held?.filter(tab::holds)?.map { row(it, tab) },
-                            hasMore = mailbox.hasMore(tab.folder),
-                            loading = tab in busy,
-                            problem = failed[tab],
-                        )
-                    },
+                chats =
+                    ChatsList(
+                        conversations = conversations(mailbox),
+                        hasMore = mailbox.receivedMore || mailbox.sentMore,
+                        loading = MessagesTab.PLAYERS in busy,
+                        problem = failed[MessagesTab.PLAYERS],
+                    ),
+                server =
+                    MessagesList(
+                        rows = received?.filter { it.from == null }?.map(::row),
+                        hasMore = mailbox.receivedMore,
+                        loading = MessagesTab.SERVER in busy,
+                        problem = failed[MessagesTab.SERVER],
+                    ),
                 unreadFromPlayers = unread.count { it.from != null },
                 unreadFromServer = unread.count { it.from == null },
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MessagesUiState())
+
+    /** The conversations in what [mailbox] holds; null until both folders have come. */
+    private fun conversations(mailbox: MessagesStore.Mailbox = inbox.mailbox.value): List<Conversation>? {
+        val received = mailbox.received ?: return null
+        val sent = mailbox.sent ?: return null
+        return Conversations.build(received, sent) { MessageWording.describe(it, store::summary) }
+    }
+
+    /** The open chat as the store holds it now, which [state] may not show yet. */
+    private fun openChat(): Conversation? =
+        transient.value.openConversation?.let { key -> conversations()?.firstOrNull { it.key == key } }
 
     fun serverName(server: ServerId): String = accounts.session(server).serverName
 
@@ -147,11 +162,18 @@ class MessagesViewModel(
 
     fun loadOlder(tab: MessagesTab) {
         val shown =
-            inbox.mailbox.value
-                .list(tab.folder)
-                ?.count(tab::holds) ?: 0
+            inbox.mailbox.value.received
+                ?.count { holds(tab, it) } ?: 0
         wanted.update { it + (tab to shown + PAGE) }
         load(tab)
+    }
+
+    private fun holds(
+        tab: MessagesTab,
+        message: InboxMessage,
+    ) = when (tab) {
+        MessagesTab.PLAYERS -> message.from != null
+        MessagesTab.SERVER -> message.from == null
     }
 
     private fun load(tab: MessagesTab) {
@@ -160,8 +182,11 @@ class MessagesViewModel(
         problems.update { it - tab }
         viewModelScope.launch {
             try {
-                inbox.load(tab.folder, wanted.value.getValue(tab), tab::holds)
-                pending?.let { id -> if (inbox.message(id) != null) open(id) }
+                val count = wanted.value.getValue(tab)
+                inbox.load(MessageFolder.RECEIVED, count) { holds(tab, it) }
+                // A conversation is what both sides wrote: the user's messages come from Sent.
+                if (tab == MessagesTab.PLAYERS) inbox.load(MessageFolder.SENT, count)
+                pending?.let(::openWhenListed)
             } catch (e: GoServerException) {
                 val server = accounts.signedIn.firstOrNull { it.hasMessages }?.serverName ?: "The server"
                 problems.update { it + (tab to problemFor(e, server).title) }
@@ -171,12 +196,81 @@ class MessagesViewModel(
         }
     }
 
-    /** Opens [id] as soon as it is listed: a tapped notification names it before the lists come. */
+    /**
+     * Opens what holds [id] as soon as it is listed — its conversation, or for a server
+     * message its sheet: a tapped notification names it before the lists come.
+     */
     fun openWhenListed(id: MessageId) {
-        if (inbox.message(id) != null) open(id) else pending = id
+        val conversation = conversations()?.firstOrNull { c -> c.entries.any { it.message.id == id } }
+        val received =
+            inbox.mailbox.value.received
+                .orEmpty()
+        when {
+            conversation != null -> openConversation(conversation.key)
+            received.any { it.id == id && it.from == null } -> open(id)
+            else -> pending = id
+        }
     }
 
-    /** Opens the message: it shows in the sheet, and is read from now on. */
+    /** Opens the chat with one player: what they wrote in it is read from now on. */
+    fun openConversation(key: ConversationKey) {
+        pending = null
+        transient.update {
+            it.copy(
+                openConversation = key,
+                openMessage = null,
+                draft = if (it.openConversation == key) it.draft else "",
+                messageError = null,
+                messageBusy = false,
+            )
+        }
+        val conversation = conversations()?.firstOrNull { it.key == key } ?: return
+        viewModelScope.launch {
+            conversation.entries
+                .filter { !it.mine && it.message.unread }
+                .forEach { inbox.open(it.message) }
+        }
+    }
+
+    fun closeConversation() =
+        transient.update {
+            it.copy(openConversation = null, messageError = null, messageBusy = false)
+        }
+
+    fun onDraftChange(text: String) = transient.update { it.copy(draft = text) }
+
+    /** Sends the draft as a reply to their newest message; the chat stays open. */
+    fun send() {
+        val chat = openChat() ?: return
+        val target = chat.replyTarget ?: return
+        val text = transient.value.draft.trim()
+        if (text.isEmpty()) return
+        act(target.id, "Couldn't send the message", closeSheet = false, clearDraft = true) { inbox.reply(it, text) }
+    }
+
+    /**
+     * Answers the open invitation in the chat, with the draft, if any, as the message that
+     * goes with the answer. Accepting starts a game, which the games list shows with its
+     * next refresh.
+     */
+    fun answerInvitation(accept: Boolean) {
+        val invitation = openChat()?.openInvitation ?: return
+        val text =
+            transient.value.draft
+                .trim()
+                .ifEmpty { null }
+        act(
+            invitation.id,
+            if (accept) "Couldn't accept the invitation" else "Couldn't decline the invitation",
+            closeSheet = false,
+            clearDraft = true,
+        ) {
+            inbox.answerInvitation(it, accept, text)
+            if (accept) store.refresh()
+        }
+    }
+
+    /** Opens one of the server's messages in its sheet: it is read from now on. */
     fun open(id: MessageId) {
         pending = null
         transient.update { it.copy(openMessage = id, messageError = null, messageBusy = false) }
@@ -186,31 +280,27 @@ class MessagesViewModel(
 
     fun close() = transient.update { it.copy(openMessage = null, messageError = null, messageBusy = false) }
 
-    /** Back on the new pile, as if it had not been opened. */
+    /** Back on the new pile, as if it had not been opened: the sheet's message. */
     fun markUnread(id: MessageId) = act(id, "Couldn't mark it as unread") { inbox.markUnread(it) }
 
-    fun reply(
-        id: MessageId,
-        text: String,
-    ) = act(id, "Couldn't send the reply") { inbox.reply(it, text) }
-
-    /** Accepting starts a game, which the games list shows with its next refresh. */
-    fun answerInvitation(
-        id: MessageId,
-        accept: Boolean,
-        text: String?,
-    ) = act(id, if (accept) "Couldn't accept the invitation" else "Couldn't decline the invitation") {
-        inbox.answerInvitation(it, accept, text)
-        if (accept) store.refresh()
+    /** The open chat's newest message from them back on the new pile; the chat closes. */
+    fun markChatUnread() {
+        val message = openChat()?.newestReceived ?: return
+        act(message.id, "Couldn't mark it as unread", closeSheet = false) {
+            inbox.markUnread(it)
+            transient.update { t -> t.copy(openConversation = null) }
+        }
     }
 
     /**
-     * Runs [block] on the message [id]. The sheet closes once it has worked; a failure keeps
-     * it open with [failure] and the server's reason.
+     * Runs [block] on the message [id]. Once it has worked the sheet closes ([closeSheet]) and
+     * the draft empties ([clearDraft]); a failure keeps both with [failure] and the reason.
      */
     private fun act(
         id: MessageId,
         failure: String,
+        closeSheet: Boolean = true,
+        clearDraft: Boolean = false,
         block: suspend (InboxMessage) -> Unit,
     ) {
         val message = inbox.message(id) ?: return
@@ -219,13 +309,11 @@ class MessagesViewModel(
             try {
                 block(message)
                 transient.update {
-                    if (it.openMessage ==
-                        id
-                    ) {
-                        it.copy(openMessage = null, messageBusy = false)
-                    } else {
-                        it.copy(messageBusy = false)
-                    }
+                    it.copy(
+                        openMessage = if (closeSheet && it.openMessage == id) null else it.openMessage,
+                        draft = if (clearDraft) "" else it.draft,
+                        messageBusy = false,
+                    )
                 }
             } catch (e: GoServerException) {
                 val reason = problemFor(e, accounts.session(id.server).serverName).title
@@ -239,34 +327,16 @@ class MessagesViewModel(
         }
     }
 
-    private fun row(
-        message: InboxMessage,
-        tab: MessagesTab,
-    ): MessageRow {
-        if (tab == MessagesTab.SENT) {
-            val to = message.to
-            return MessageRow(
-                message,
-                MessageWording.sent(message),
-                game = null,
-                webUrl = null,
-                person = to?.let { Opponent(it.handle, it.displayName, it.rank) },
-            )
-        }
+    private fun row(message: InboxMessage): MessageRow {
         val game = MessagesStore.gameOf(message.topic)
         // A tournament invitation is answered on the website, whose status page lists it.
         val web =
             if (message.topic is MessageTopic.TournamentInvitation) {
-                accounts
-                    .session(
-                        message.id.server,
-                    ).accountUrl
+                accounts.session(message.id.server).accountUrl
             } else {
                 null
             }
-        val person =
-            message.from?.let { Opponent(it.handle, it.displayName, it.rank) }
-                ?: game?.let(store::summary)?.opponent
+        val person = game?.let(store::summary)?.opponent
         val text = MessageWording.describe(message, store::summary, store::tournament)
         return MessageRow(
             message,

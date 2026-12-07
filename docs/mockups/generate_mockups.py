@@ -686,16 +686,16 @@ def screen_settings_conditional():
 
 
 def screen_messages():
-    """The Messages screen: back arrow and title, three tabs, and the players' messages, an
-    unread one in bold with an accent dot; "Load older" under the last row."""
+    """The Messages screen: back arrow and title, two tabs, and the conversations with players,
+    one row per player, an unread one in bold with an accent dot; "Load older" under the last."""
     s = frame_open() + status_bar()
     y = 80
     s += (f'<path d="M24 {y} H40 M24 {y} L31 {y - 7} M24 {y} L31 {y + 7}" fill="none" '
           f'stroke="{INK}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>')
     s += text(56, y + 9, "Messages", 26, 600)
     ty = 136
-    tabs = [("Players", "2", ACCENT), ("Server", "1", INK2), ("Sent", None, INK2)]
-    tw = (W - 40) / 3
+    tabs = [("Players", "2", ACCENT), ("Server", "1", INK2)]
+    tw = (W - 40) / 2
     for i, (label, count, col) in enumerate(tabs):
         cx = 20 + tw * i + tw / 2
         s += text(cx - (6 if count else 0), ty, label, 14, 500 if i == 0 else 400, col, "middle")
@@ -704,17 +704,16 @@ def screen_messages():
     s += f'<rect x="20" y="{ty + 12}" width="{W - 40}" height="2" fill="{LINE}"/>'
     s += f'<rect x="20" y="{ty + 12}" width="{tw}" height="2" fill="{ACCENT}"/>'
     rows = [
-        ("kito", "Game invitation · Fancy a quick 13x13?", "5 h", True),
-        ("mkvtl", "Our game · Thanks for the game! I'll be…", "1 d", True),
-        ("hana_go", "Rematch? · Same time next week?", "12 d", False),
-        ("mkvtl", "About our game · Good luck in the league!", "16 d", False),
-        ("kito", "Re: Komi · Agreed, 6.5 it is.", "22 d", False),
+        ("kito (7k)", "kito", "kito invites you to a game", "5 h", True),
+        ("mkvtl (5k)", "mkvtl", "Thanks for the game! I'll be travelling…", "1 d", True),
+        ("hana_go (4k)", "hana_go", "You: Sure, send me an invitation.", "20 d", False),
+        ("tsuke_42 (6k)", "tsuke_42", "Good game, well played", "1 Nov", False),
     ]
     y = 160
-    for name, line, when, unread in rows:
+    for title, name, line, when, unread in rows:
         s += server_bar(8, y + 16, 40, DGS)
         s += player_icon(38, y + 36, name, picture=False)
-        s += text(68, y + 30, name, 16, 700 if unread else 400)
+        s += text(68, y + 30, title, 16, 700 if unread else 400)
         if unread:
             s += f'<circle cx="{W - 20 - len(when) * 7 - 12}" cy="{y + 25}" r="4" fill="{ACCENT}"/>'
         s += text(W - 20, y + 30, when, 13, 400, INK2, "end")
@@ -722,6 +721,74 @@ def screen_messages():
         y += 72
         s += hairline(y)
     s += button(W / 2 - 100, y + 24, 200, 44, "Load older")
+    return s + "</svg>"
+
+
+def bubble(y, lines, mine, time, subject=None):
+    """A chat bubble: theirs on the left in LINE, the user's on the right in ACCENT_SOFT, the
+    corner on the writer's side squared off; a changed subject as a small bold first line."""
+    width = max([len(l) for l in lines] + [len(subject or "")]) * 7.6 + 24
+    height = 18 * len(lines) + (18 if subject else 0) + 30
+    x = W - 20 - width if mine else 20
+    fill = ACCENT_SOFT if mine else LINE
+    r = 16
+    # Rounded on every corner but the bottom one on the writer's side.
+    s = f'<rect x="{x}" y="{y}" width="{width}" height="{height}" rx="{r}" fill="{fill}"/>'
+    sq = x + width - r if mine else x
+    s += f'<rect x="{sq}" y="{y + height - r}" width="{r}" height="{r}" rx="4" fill="{fill}"/>'
+    ty = y + 22
+    if subject:
+        s += text(x + 12, ty, subject, 13, 600, INK2)
+        ty += 18
+    for l in lines:
+        s += text(x + 12, ty, l, 15)
+        ty += 18
+    s += text(x + width - 12, y + height - 9, time, 11, 400, INK2, "end")
+    return s, height
+
+
+def screen_chat():
+    """A conversation as a chat: the player in the header, day dividers, their bubbles left
+    and the user's right, a changed subject heading its bubble, the field at the foot."""
+    s = frame_open() + status_bar()
+    y = 80
+    s += (f'<path d="M24 {y} H40 M24 {y} L31 {y - 7} M24 {y} L31 {y + 7}" fill="none" '
+          f'stroke="{INK}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>')
+    s += player_icon(72, y, "mkvtl", picture=False)
+    s += text(98, y - 2, "mkvtl (5k)", 20, 600)
+    s += f'<circle cx="102" cy="{y + 15}" r="4" fill="{DGS}"/>'
+    s += text(112, y + 20, "Mika · DGS", 13, 400, INK2)
+    s += text(W - 20, y + 5, "Mark as unread", 14, 500, ACCENT, "end")
+    s += hairline(112, 0, W)
+    y = 146
+    s += text(W / 2, y, "Thu 3 Dec", 13, 400, INK2, "middle")
+    y += 14
+    for lines, mine, time, subject, gap in [
+        (["Good luck in the league!"], False, "18:20", "About our game", 0),
+        (["Thanks, you too!"], True, "19:02", None, 12),
+    ]:
+        y += gap
+        b, h = bubble(y, lines, mine, time, subject)
+        s += b
+        y += h
+    y += 32
+    s += text(W / 2, y, "Yesterday", 13, 400, INK2, "middle")
+    y += 14
+    for lines, mine, time, subject, gap in [
+        (["Thanks for the game! I'll be", "travelling next week, so my", "moves may be slow."], False, "09:14",
+         "Our game", 0),
+        (["See you on the board."], False, "09:15", None, 4),
+        (["Safe travels!"], True, "21:40", None, 12),
+    ]:
+        y += gap
+        b, h = bubble(y, lines, mine, time, subject)
+        s += b
+        y += h
+    fy = H - 74
+    s += hairline(fy, 0, W)
+    s += text(20, fy + 38, "Message", 16, 400, INK2)
+    s += f'<line x1="20" y1="{fy + 50}" x2="{W - 124}" y2="{fy + 50}" stroke="{LINE}" stroke-width="1"/>'
+    s += button(W - 116, fy + 14, 96, 44, "Send", primary=True, disabled=True)
     return s + "</svg>"
 
 
@@ -750,6 +817,7 @@ screens.update({
     "10b-conditional-waiting": screen_board_conditional("wait"),
     "10c-settings-conditional-moves": screen_settings_conditional(),
     "11-messages": screen_messages(),
+    "11b-chat": screen_chat(),
 })
 use_palette(DARK)
 screens.update({

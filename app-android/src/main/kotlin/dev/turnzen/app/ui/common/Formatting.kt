@@ -130,6 +130,31 @@ object Formatting {
         return DateTimeFormatter.ofPattern(pattern).withZone(zone).format(instant.toJavaInstant())
     }
 
+    /**
+     * The day a chat's messages were written, for the divider over them: "Today",
+     * "Yesterday", "Thu 3 Dec" this year, "3 Dec 2025" before it.
+     */
+    fun day(
+        instant: Instant,
+        now: Instant = Clock.System.now(),
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): String {
+        val today = now.toJavaInstant().atZone(zone).toLocalDate()
+        val date = instant.toJavaInstant().atZone(zone).toLocalDate()
+        return when {
+            date == today -> "Today"
+            date == today.minusDays(1) -> "Yesterday"
+            date.year == today.year -> DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH).format(date)
+            else -> DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH).format(date)
+        }
+    }
+
+    /** The time of day, under a chat bubble ("16:42"). */
+    fun clock(
+        instant: Instant,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): String = DateTimeFormatter.ofPattern("HH:mm").withZone(zone).format(instant.toJavaInstant())
+
     /** An absolute date for something that happened long ago ("24 Jun 2015"). */
     fun date(instant: Instant?): String =
         if (instant == null) {

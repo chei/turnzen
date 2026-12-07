@@ -1,5 +1,6 @@
 package dev.turnzen.app.ui.messages
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
@@ -45,12 +47,14 @@ import dev.turnzen.app.ui.common.PillButton
 import dev.turnzen.app.ui.theme.colors
 import dev.turnzen.goserver.GameId
 import dev.turnzen.goserver.MessageId
+import dev.turnzen.goserver.ServerId
 import kotlinx.coroutines.launch
 
 /**
- * The Messages screen, a detail of the games list as Settings is: three lists side by side,
- * the players' messages, the server's, and the sent ones, a swipe apart like the games tabs.
- * Each shows the newest [MessagesViewModel.PAGE] and loads older ones on request.
+ * The Messages screen, a detail of the games list as Settings is: two lists side by side, a
+ * swipe apart like the games tabs — the conversations with players, one row per player, and
+ * the server's own messages. Each shows the newest [MessagesViewModel.PAGE] messages and
+ * loads older ones on request. A conversation opens as a chat over them.
  */
 @Composable
 fun MessagesScreen(
@@ -71,6 +75,30 @@ fun MessagesScreen(
 
     val pagerState = remember { PagerState(currentPage = 0) { MessagesTab.entries.size } }
     val scope = rememberCoroutineScope()
+
+    val chat = state.openChat
+    if (chat != null) {
+        // Over the outer handler, which would close the whole screen.
+        BackHandler(onBack = viewModel::closeConversation)
+        ChatScreen(
+            conversation = chat,
+            serverName = viewModel.serverName(chat.key.server),
+            showIcon = showPlayerIcons,
+            hasMore = state.chats.hasMore,
+            loading = state.chats.loading,
+            draft = state.draft,
+            busy = state.messageBusy,
+            error = state.messageError,
+            onDraftChange = viewModel::onDraftChange,
+            onSend = viewModel::send,
+            onAnswerInvitation = viewModel::answerInvitation,
+            onMarkUnread = viewModel::markChatUnread,
+            onLoadOlder = { viewModel.loadOlder(MessagesTab.PLAYERS) },
+            onBack = viewModel::closeConversation,
+        )
+        return
+    }
+
     val shownTab = MessagesTab.entries[pagerState.targetPage]
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.collect { viewModel.onTabShown(MessagesTab.entries[it]) }
@@ -115,7 +143,6 @@ fun MessagesScreen(
                     when (tab) {
                         MessagesTab.PLAYERS -> state.unreadFromPlayers
                         MessagesTab.SERVER -> state.unreadFromServer
-                        MessagesTab.SENT -> 0
                     }
                 TabLabel(
                     label =
@@ -123,7 +150,6 @@ fun MessagesScreen(
                             when (tab) {
                                 MessagesTab.PLAYERS -> R.string.messages_tab_players
                                 MessagesTab.SERVER -> R.string.messages_tab_server
-                                MessagesTab.SENT -> R.string.messages_tab_sent
                             },
                         ),
                     count = count.takeIf { it > 0 },
@@ -136,16 +162,29 @@ fun MessagesScreen(
         }
 
         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
-            val tab = MessagesTab.entries[page]
-            MessagesPage(
-                list = state.list(tab),
-                tab = tab,
-                showIcons = showPlayerIcons,
-                serverName = viewModel::serverName,
-                onOpen = viewModel::open,
-                onLoadOlder = { viewModel.loadOlder(tab) },
-                onRetry = { viewModel.onTabShown(tab) },
-            )
+            when (val tab = MessagesTab.entries[page]) {
+                MessagesTab.PLAYERS -> {
+                    ConversationsPage(
+                        list = state.chats,
+                        showIcons = showPlayerIcons,
+                        serverName = viewModel::serverName,
+                        onOpen = viewModel::openConversation,
+                        onLoadOlder = { viewModel.loadOlder(tab) },
+                        onRetry = { viewModel.onTabShown(tab) },
+                    )
+                }
+
+                MessagesTab.SERVER -> {
+                    ServerPage(
+                        list = state.server,
+                        showIcons = showPlayerIcons,
+                        serverName = viewModel::serverName,
+                        onOpen = viewModel::open,
+                        onLoadOlder = { viewModel.loadOlder(tab) },
+                        onRetry = { viewModel.onTabShown(tab) },
+                    )
+                }
+            }
         }
     }
 
@@ -162,36 +201,91 @@ fun MessagesScreen(
             },
             onOpenWeb = uriHandler::openUri,
             onMarkUnread = { viewModel.markUnread(row.message.id) },
-            onReply = { viewModel.reply(row.message.id, it) },
-            onAnswerInvitation = { accept, text -> viewModel.answerInvitation(row.message.id, accept, text) },
             onClose = viewModel::close,
-            sent =
-                row.message.id in
-                    state
-                        .list(MessagesTab.SENT)
-                        .rows
-                        .orEmpty()
-                        .map { it.message.id },
         )
     }
 }
 
 @Composable
-private fun MessagesPage(
-    list: MessagesList,
-    tab: MessagesTab,
+private fun ConversationsPage(
+    list: ChatsList,
     showIcons: Boolean,
-    serverName: (dev.turnzen.goserver.ServerId) -> String,
+    serverName: (ServerId) -> String,
+    onOpen: (ConversationKey) -> Unit,
+    onLoadOlder: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    val conversations = list.conversations
+    PagedList(
+        loaded = conversations != null,
+        empty = conversations.isNullOrEmpty() && !list.hasMore,
+        emptyText = stringResource(R.string.messages_empty_players),
+        problem = list.problem,
+        hasMore = list.hasMore,
+        loading = list.loading,
+        onLoadOlder = onLoadOlder,
+        onRetry = onRetry,
+    ) {
+        items(conversations.orEmpty(), key = { "${it.key.server.value}:${it.key.partner}" }) { conversation ->
+            ConversationRow(
+                conversation = conversation,
+                serverName = serverName(conversation.key.server),
+                showIcon = showIcons,
+                onClick = { onOpen(conversation.key) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ServerPage(
+    list: MessagesList,
+    showIcons: Boolean,
+    serverName: (ServerId) -> String,
     onOpen: (MessageId) -> Unit,
     onLoadOlder: () -> Unit,
     onRetry: () -> Unit,
 ) {
     val rows = list.rows
+    PagedList(
+        loaded = rows != null,
+        empty = rows.isNullOrEmpty() && !list.hasMore,
+        emptyText = stringResource(R.string.messages_empty_server),
+        problem = list.problem,
+        hasMore = list.hasMore,
+        loading = list.loading,
+        onLoadOlder = onLoadOlder,
+        onRetry = onRetry,
+    ) {
+        items(rows.orEmpty(), key = { "${it.message.id.server.value}:${it.message.id.value}" }) { row ->
+            MessageListRow(
+                row = row,
+                serverName = serverName(row.message.id.server),
+                showIcon = showIcons,
+                onClick = { onOpen(row.message.id) },
+            )
+        }
+    }
+}
+
+/** A tab's list: a problem and Retry, "Loading", the empty note, or [rows] and "Load older". */
+@Composable
+private fun PagedList(
+    loaded: Boolean,
+    empty: Boolean,
+    emptyText: String,
+    problem: String?,
+    hasMore: Boolean,
+    loading: Boolean,
+    onLoadOlder: () -> Unit,
+    onRetry: () -> Unit,
+    rows: LazyListScope.() -> Unit,
+) {
     LazyColumn(Modifier.fillMaxSize()) {
-        list.problem?.let { problem ->
+        problem?.let { problem ->
             item(key = "problem") {
                 ErrorMessage(problem, Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
-                if (rows == null) {
+                if (!loaded) {
                     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                         PillButton(stringResource(R.string.action_retry), onRetry, Modifier.width(180.dp))
                     }
@@ -199,44 +293,26 @@ private fun MessagesPage(
             }
         }
         when {
-            rows == null -> {
-                if (list.problem == null) item(key = "loading") { Note(stringResource(R.string.messages_loading)) }
+            !loaded -> {
+                if (problem == null) item(key = "loading") { Note(stringResource(R.string.messages_loading)) }
             }
 
-            rows.isEmpty() && !list.hasMore -> {
-                item(key = "empty") {
-                    Note(
-                        stringResource(
-                            when (tab) {
-                                MessagesTab.PLAYERS -> R.string.messages_empty_players
-                                MessagesTab.SERVER -> R.string.messages_empty_server
-                                MessagesTab.SENT -> R.string.messages_empty_sent
-                            },
-                        ),
-                        centred = true,
-                    )
-                }
+            empty -> {
+                item(key = "empty") { Note(emptyText, centred = true) }
             }
 
             else -> {
-                items(rows, key = { "${it.message.id.server.value}:${it.message.id.value}" }) { row ->
-                    MessageListRow(
-                        row = row,
-                        serverName = serverName(row.message.id.server),
-                        showIcon = showIcons,
-                        onClick = { onOpen(row.message.id) },
-                    )
-                }
-                if (list.hasMore) {
+                rows()
+                if (hasMore) {
                     item(key = "older") {
                         Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
                             PillButton(
                                 stringResource(
-                                    if (list.loading) R.string.messages_loading else R.string.messages_load_older,
+                                    if (loading) R.string.messages_loading else R.string.messages_load_older,
                                 ),
                                 onLoadOlder,
                                 Modifier.width(200.dp),
-                                enabled = !list.loading,
+                                enabled = !loading,
                             )
                         }
                     }
