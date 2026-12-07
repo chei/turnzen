@@ -55,6 +55,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -100,7 +101,7 @@ fun GamesScreen(
     showRowColours: Boolean = true,
     /** Conditional answers waiting, by game: a row whose answer is ready says so. */
     pendingAnswers: Map<GameId, PendingAnswer> = emptyMap(),
-    /** At the end of the tab row: the shell's ways to Messages and Settings. */
+    /** The shell's ways to Messages and Settings: above the tabs, or at their end in a wide window. */
     account: @Composable () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -152,19 +153,35 @@ fun GamesScreen(
     // The underline below it moves with the finger instead, drawn under the row.
     val shownTab = GamesTab.entries[pagerState.targetPage]
 
-    // No wordmark above the tabs: it cost a fifth of a landscape screen to repeat the name
-    // the launcher already showed, and the tabs say which list this is. The account button
-    // at the row's end leads to Settings; the screen has no other chrome.
+    // Upright, the ways to Messages and Settings stand in a row of their own above the tabs,
+    // under the app's name: the three tabs need the whole width of a phone, and squeezed in
+    // beside two buttons their labels ran short (December 2026). Turned sideways the window
+    // is short and wide, so there the buttons go at the end of the tab row instead, and no
+    // wordmark: it cost a fifth of a landscape screen to repeat the name the launcher showed.
+    val configuration = LocalConfiguration.current
+    val wide = configuration.screenWidthDp > configuration.screenHeightDp
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         val accent = colors.accent
         val line = colors.line
+        if (!wide) {
+            Row(
+                Modifier.fillMaxWidth().height(56.dp).padding(start = 20.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.app_name),
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                account()
+            }
+        }
         Row(
             Modifier
                 .fillMaxWidth()
                 .height(IntrinsicSize.Min)
-                // Narrower than the screen's 20dp: the tabs share the row with two buttons,
-                // and their labels are centred, so the edge is not where the eye lines up.
-                .padding(start = 12.dp, end = 4.dp)
+                .padding(start = if (wide) 12.dp else 20.dp, end = if (wide) 4.dp else 20.dp)
                 .drawWithContent {
                     // One hairline under the tabs and the button alike, the selected tab's
                     // accent underline drawn over it.
@@ -216,7 +233,7 @@ fun GamesScreen(
                     onClick = { showTab(GamesTab.FINISHED) },
                 )
             }
-            account()
+            if (wide) account()
         }
 
         Box(Modifier.fillMaxSize()) {

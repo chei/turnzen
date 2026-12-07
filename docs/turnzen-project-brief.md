@@ -1159,7 +1159,10 @@ partly so the project could grow beyond Go (see Naming).
   offers no functionality without a DGS login in the first version. Link to DGS
   registration (opens in browser) for users without an account.
 - **No navigation bar: the games list is the app, Settings a detail of it** (December 2026).
-  The games list's tab row ends in the user's own icon (both icons, overlapping, when signed
+  Upright, a row above the games list's tabs carries the name "Turnzen" and, at its end,
+  the envelope (Messages) and the user's own icon; turned sideways, with no height to spare,
+  the two end the tab row instead. (They first ended the tab row upright too, which left the
+  three tabs too narrow on a phone.) The user's own icon (both icons, overlapping, when signed
   in to both servers); tapping it opens Settings as a full screen with a back arrow, left
   with the back gesture like an open game. A dot in the urgent colour on the icon marks a
   server that signed the user out. Until then a bottom bar (a navigation rail in landscape)

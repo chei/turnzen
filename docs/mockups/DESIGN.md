@@ -136,7 +136,11 @@ Use tabular figures for time and move counts so columns don't jitter.
 ## Layout rules
 
 - **No bottom navigation** (December 2026; an 80dp Games / Settings bar before). The games
-  list is the home screen. Its tab row ends in the **account button**: the user's own
+  list is the home screen. Upright, a 56dp row above its tabs holds the name "Turnzen"
+  (`titleLarge`, semibold) and, at its end, the Messages and account buttons, so the three
+  tabs keep the whole width (December 2026: beside the tabs the buttons squeezed them).
+  In a wide window (a phone turned sideways) there is no such row: the buttons end the tab
+  row, where width is plentiful and height is not. The **account button**: the user's own
   player icon, 30dp in a 48dp tap target; signed in to both servers, the two icons at 20dp
   overlap, the second ringed 2dp in `surface`. A 12dp `urgent` dot with a `surface` ring at
   its top end marks a server that signed the user out. It opens **Settings**, a detail of

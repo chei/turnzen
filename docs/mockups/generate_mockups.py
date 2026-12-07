@@ -374,17 +374,17 @@ def messages_button(cx, cy, unread=2):
 def games_tabs(y, counts=("3", "7")):
     s = ""
     tabs = [("Your turn", counts[0]), ("All games", counts[1]), ("Finished", None)]
-    # The messages and account buttons take the row's last 104: the tabs share what is left.
-    tw = (W - 20 - 104) / 3
+    # The tabs have the whole width; the buttons are in the row above (screen_games_two_servers).
+    tw = (W - 40) / 3
     for i, (label, count) in enumerate(tabs):
         cx = 20 + tw * i + tw / 2
         col = ACCENT if i == 0 else INK2
         s += text(cx - (6 if count else 0), y, label, 14, 500 if i == 0 else 400, col, "middle")
         if count:
             s += text(cx + 38, y, count, 13, 400, col, "middle")
-    s += f'<rect x="20" y="{y + 12}" width="{W - 20}" height="2" fill="{LINE}"/>'
+    s += f'<rect x="20" y="{y + 12}" width="{W - 40}" height="2" fill="{LINE}"/>'
     s += f'<rect x="20" y="{y + 12}" width="{tw}" height="2" fill="{ACCENT}"/>'
-    return s + messages_button(W - 80, y - 5) + account_button(W - 32, y - 5)
+    return s
 
 
 def player_tint(key):
@@ -421,7 +421,9 @@ def player_icon(cx, cy, name, picture, server="dgs"):
 
 def screen_games_two_servers():
     s = frame_open() + status_bar()
-    s += text(20, 92, "Turnzen", 26, 600)
+    # Upright: the name, and the ways to Messages and Settings, in a row above the tabs.
+    s += text(20, 80, "Turnzen", 22, 600)
+    s += messages_button(W - 80, 74) + account_button(W - 32, 74)
     s += games_tabs(136)
     rows = [
         (OGS, "hana_go", "4k", "13x13, move 34, 18 min ago", "6 h", True),
