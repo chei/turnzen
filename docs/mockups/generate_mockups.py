@@ -342,15 +342,11 @@ def server_dot(cx, cy, color, r=4):
 
 
 def account_button(cx, cy, attention=False):
-    """The way to Settings at the end of the tab row: the user's own icons, OGS (a picture,
-    rounded square) and DGS (the initial, circle) overlapping when signed in to both, and an
-    urgent dot when a server signed the user out."""
-    s = f'<rect x="{cx - 15}" y="{cy - 15}" width="20" height="20" rx="4" fill="{LINE}"/>'
-    s += f'<rect x="{cx - 9}" y="{cy - 9}" width="6" height="6" fill="{INK2}"/>'
-    bg, fg = player_tint("dgs:csaba")
-    s += f'<circle cx="{cx + 5}" cy="{cy + 5}" r="12" fill="{BG}"/>'
-    s += f'<circle cx="{cx + 5}" cy="{cy + 5}" r="10" fill="{bg}"/>'
-    s += text(cx + 5, cy + 9, "C", 11, 600, fg, "middle")
+    """The way to Settings: the user's own icon, one only — OGS's picture whenever OGS is
+    signed in (DGS has no pictures), and an urgent dot when a server signed the user out."""
+    s = f'<rect x="{cx - 15}" y="{cy - 15}" width="30" height="30" rx="4" fill="{LINE}"/>'
+    for dx, dy in ((-9, -9), (1, -9), (-9, 1), (1, 1), (-4, -4)):
+        s += f'<rect x="{cx + dx}" y="{cy + dy}" width="8" height="8" fill="{INK2}"/>'
     if attention:
         s += f'<circle cx="{cx + 14}" cy="{cy - 14}" r="6" fill="{BG}"/>'
         s += f'<circle cx="{cx + 14}" cy="{cy - 14}" r="4" fill="{URGENT}"/>'
