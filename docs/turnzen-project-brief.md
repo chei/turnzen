@@ -1162,8 +1162,9 @@ partly so the project could grow beyond Go (see Naming).
   Upright, a row above the games list's tabs carries the name "Turnzen" and, at its end,
   the envelope (Messages) and the user's own icon; turned sideways, with no height to spare,
   the two end the tab row instead. (They first ended the tab row upright too, which left the
-  three tabs too narrow on a phone.) The user's own icon (both icons, overlapping, when signed
-  in to both servers); tapping it opens Settings as a full screen with a back arrow, left
+  three tabs too narrow on a phone.) The user's own icon (the OGS one whenever OGS is signed
+  in, alone or with DGS — a DGS account has no picture, only a made-up letter, so it shows
+  only when DGS is the one server; the two overlapped at first, which crowded the corner); tapping it opens Settings as a full screen with a back arrow, left
   with the back gesture like an open game. A dot in the urgent colour on the icon marks a
   server that signed the user out. Until then a bottom bar (a navigation rail in landscape)
   carried two tabs, Games and Settings, meant to take Messages and Archive later. Neither

@@ -141,8 +141,9 @@ Use tabular figures for time and move counts so columns don't jitter.
   tabs keep the whole width (December 2026: beside the tabs the buttons squeezed them).
   In a wide window (a phone turned sideways) there is no such row: the buttons end the tab
   row, where width is plentiful and height is not. The **account button**: the user's own
-  player icon, 30dp in a 48dp tap target; signed in to both servers, the two icons at 20dp
-  overlap, the second ringed 2dp in `surface`. A 12dp `urgent` dot with a `surface` ring at
+  player icon, 30dp in a 48dp tap target. Signed in to OGS (alone or with DGS) it is the
+  OGS icon; to DGS alone, the DGS letter. Never two: a DGS account has no picture, and the
+  pair overlapping (as first built) only crowded the corner. A 12dp `urgent` dot with a `surface` ring at
   its top end marks a server that signed the user out. It opens **Settings**, a detail of
   the list like an open game: a back arrow (drawn, `ink`, 48dp target) before the title,
   and the back gesture.

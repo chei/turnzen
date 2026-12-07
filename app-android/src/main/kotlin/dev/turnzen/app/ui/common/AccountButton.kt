@@ -40,9 +40,9 @@ import dev.turnzen.goserver.SignedInUser
  * what is behind it better than a gear would, and it took the place of a bottom bar whose
  * second tab was all it held (December 2026).
  *
- * Signed in to both servers, the two icons overlap, the second one ringed in the surface
- * colour so the two shapes stay apart. A dot in the urgent colour marks [needsAttention]: a
- * server that signed the user out, which is put right behind this button.
+ * Signed in to both servers, it is the OGS icon alone (December 2026; the two overlapped
+ * before). A dot in the urgent colour marks [needsAttention]: a server that signed the user
+ * out, either of them, which is put right behind this button.
  */
 @Composable
 fun AccountButton(
@@ -67,43 +67,20 @@ fun AccountButton(
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        when (users.size) {
-            0 -> {
-                // Signed out everywhere for a moment: the ring with a dot Settings always had.
-                val ink2 = colors.ink2
-                Canvas(Modifier.size(28.dp)) {
-                    drawCircle(ink2, size.minDimension * 0.3f, style = Stroke(1.6.dp.toPx()))
-                    drawCircle(ink2, size.minDimension * 0.09f)
-                }
+        // One icon, never two. A server that has pictures (OGS) wins: a DGS account has no
+        // picture at all, only a letter made up here, which beside a real picture said
+        // nothing and crowded the corner. Signed in to DGS alone, its letter it is.
+        val shown = users.firstOrNull { (server, _) -> iconIsSquare(server) } ?: users.firstOrNull()
+        if (shown == null) {
+            // Signed out everywhere for a moment: the ring with a dot Settings always had.
+            val ink2 = colors.ink2
+            Canvas(Modifier.size(28.dp)) {
+                drawCircle(ink2, size.minDimension * 0.3f, style = Stroke(1.6.dp.toPx()))
+                drawCircle(ink2, size.minDimension * 0.09f)
             }
-
-            1 -> {
-                val (server, user) = users[0]
-                PlayerIcon(user.iconUrl.takeIf { showPictures }, user.handle, server, SINGLE)
-            }
-
-            else -> {
-                Box(Modifier.size(SINGLE)) {
-                    val (first, firstUser) = users[0]
-                    val (second, secondUser) = users[1]
-                    PlayerIcon(
-                        firstUser.iconUrl.takeIf { showPictures },
-                        firstUser.handle,
-                        first,
-                        PAIR,
-                        Modifier.align(Alignment.TopStart),
-                    )
-                    Box(
-                        Modifier
-                            .align(Alignment.BottomEnd)
-                            .offset(RING, RING)
-                            .background(colors.surface, iconShape(second, RING))
-                            .padding(RING),
-                    ) {
-                        PlayerIcon(secondUser.iconUrl.takeIf { showPictures }, secondUser.handle, second, PAIR)
-                    }
-                }
-            }
+        } else {
+            val (server, user) = shown
+            PlayerIcon(user.iconUrl.takeIf { showPictures }, user.handle, server, SINGLE)
         }
         if (needsAttention) {
             Box(
@@ -119,15 +96,7 @@ fun AccountButton(
     }
 }
 
-/** The ring's shape follows the icon's: rounded square on OGS, circle on DGS. */
-private fun iconShape(
-    server: ServerId,
-    ring: Dp,
-) = if (iconIsSquare(server)) RoundedCornerShape(4.dp + ring) else CircleShape
-
 private val SINGLE = 30.dp
-private val PAIR = 20.dp
-private val RING = 2.dp
 
 /**
  * The way to Messages, beside the account button: an envelope drawn from lines, and the
