@@ -245,7 +245,7 @@ def screen_games(empty=False, offline=False):
     s += text(20, 88, "Your move", 26, 600)
     if empty:
         s += enso(W / 2, 300, 220)
-        s += text(W / 2, 430, "No games waiting for you", 17, 500, INK, "middle")
+        s += text(W / 2, 462, "No games waiting for you", 17, 500, INK, "middle")
         return s + "</svg>"
     if offline:
         # Built like the empty state, not like an error: nothing is red, and the action
