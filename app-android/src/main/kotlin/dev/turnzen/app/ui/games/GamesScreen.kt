@@ -554,7 +554,8 @@ private fun EmptyState(
         // Nothing waiting is the calm state, so it gets the ensō; the other tabs keep the stone.
         if (tab == GamesTab.YOUR_TURN) {
             Enso(220.dp)
-            Spacer(Modifier.height(12.dp))
+            // Air between the circle and the line under it, or the two crowd each other.
+            Spacer(Modifier.height(44.dp))
         } else {
             StoneIcon(StoneColor.WHITE, 44.dp)
             Spacer(Modifier.height(28.dp))
