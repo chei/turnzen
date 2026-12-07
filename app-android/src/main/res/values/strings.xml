@@ -89,6 +89,7 @@
     <string name="board_sending">Sending…</string>
     <string name="board_comment_label">Comment, sent with your next move</string>
     <string name="board_add_comment">Add a comment</string>
+    <string name="board_reply">Reply</string>
     <string name="board_confirm_comment_label">Comment (optional)</string>
     <string name="outbox_failed">%1$s to %2$s wasn\'t sent</string>
     <string name="outbox_failed_pass">Your pass to %1$s wasn\'t sent</string>
