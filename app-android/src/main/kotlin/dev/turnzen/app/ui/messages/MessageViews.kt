@@ -215,8 +215,8 @@ private fun SenderIcon(
 }
 
 /**
- * The open message: all of it, and what can be done about it, a button each. Opening it has
- * already marked it read; "Mark as unread" puts it back. A sent message is only to be read.
+ * One of the server's messages, open: all of it, and what can be done about it, a button
+ * each. Opening it has already marked it read; "Mark as unread" puts it back.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -228,22 +228,15 @@ fun MessageSheet(
     onOpenGame: (GameId) -> Unit,
     onOpenWeb: (String) -> Unit,
     onMarkUnread: () -> Unit,
-    /** A message the user sent: no acts, and the line under the title names the recipient. */
-    sent: Boolean = false,
-    onReply: (String) -> Unit,
-    onAnswerInvitation: (accept: Boolean, text: String?) -> Unit,
     onClose: () -> Unit,
 ) {
     val message = row.message
-    val topic = message.topic
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val topInset =
         WindowInsets.safeDrawing
             .only(WindowInsetsSides.Top)
             .asPaddingValues()
             .calculateTopPadding()
-    var draft by rememberSaveable(message.id.value) { mutableStateOf("") }
-    val openInvitation = topic is MessageTopic.GameInvitation && topic.settings != null && message.awaitsAnswer
 
     ModalBottomSheet(
         onDismissRequest = onClose,
@@ -259,85 +252,19 @@ fun MessageSheet(
                     .heightIn(max = maxHeight - topInset)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
-                    .navigationBarsPadding()
-                    .imePadding(),
+                    .navigationBarsPadding(),
             ) {
-                // A player's message is headed by its subject: who wrote it is the line below.
-                val headline =
-                    if (topic == MessageTopic.Conversation || sent) {
-                        message.subject.trim().ifEmpty { row.text.title }
-                    } else {
-                        row.text.title
-                    }
-                Text(headline, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text(row.text.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     ServerDot(message.id.server, Modifier.padding(end = 8.dp))
-                    val from =
-                        if (sent) {
-                            message.to?.let { "To ${Formatting.opponent(it.handle, it.rank)}" }
-                        } else {
-                            message.from?.let { Formatting.opponent(it.handle, it.rank) }
-                        }
                     Text(
-                        listOfNotNull(from, serverName, Formatting.relative(message.sentAt)).joinToString(" · "),
+                        listOf(serverName, Formatting.relative(message.sentAt)).joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.ink2,
                     )
                 }
                 Spacer(Modifier.height(16.dp))
-
-                // Selectable, so a line a player wrote can be copied out (long press, then Copy).
-                SelectionContainer {
-                    when {
-                        sent || topic == MessageTopic.Conversation -> {
-                            Text(message.text.ifBlank { "(no text)" }, style = MaterialTheme.typography.bodyLarge)
-                        }
-
-                        topic is MessageTopic.GameInvitation -> {
-                            DetailText(row, onOpenWeb)
-                            message.text.takeIf { it.isNotBlank() }?.let {
-                                Spacer(Modifier.height(12.dp))
-                                Text(
-                                    "${message.from?.handle ?: "They"}: $it",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = colors.ink2,
-                                )
-                            }
-                        }
-
-                        else -> {
-                            DetailText(row, onOpenWeb)
-                        }
-                    }
-                }
-
-                val canWrite = !sent && (openInvitation || (topic == MessageTopic.Conversation && message.canReply))
-                if (canWrite) {
-                    Spacer(Modifier.height(12.dp))
-                    TextField(
-                        value = draft,
-                        onValueChange = { draft = it },
-                        enabled = !busy,
-                        maxLines = 6,
-                        textStyle = MaterialTheme.typography.bodyLarge,
-                        placeholder = {
-                            Text(
-                                stringResource(
-                                    if (openInvitation) {
-                                        R.string.messages_answer_label
-                                    } else {
-                                        R.string.messages_reply_label
-                                    },
-                                ),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = colors.ink2,
-                            )
-                        },
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                        colors = fieldColors(),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+                SelectionContainer { DetailText(row, onOpenWeb) }
 
                 error?.let {
                     Spacer(Modifier.height(12.dp))
@@ -345,65 +272,32 @@ fun MessageSheet(
                 }
 
                 Spacer(Modifier.height(20.dp))
-                if (!sent) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        val half = Modifier.weight(1f)
-                        if (openInvitation) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val half = Modifier.weight(1f)
+                    // Opening read it; this is the way back, beside what it leads to.
+                    PillButton(stringResource(R.string.messages_mark_unread), onMarkUnread, half, enabled = !busy)
+                    when {
+                        row.game != null -> {
                             PillButton(
-                                stringResource(R.string.messages_decline),
-                                { onAnswerInvitation(false, draft.ifBlank { null }) },
-                                half,
-                                enabled = !busy,
-                            )
-                            PillButton(
-                                stringResource(R.string.messages_accept),
-                                { onAnswerInvitation(true, draft.ifBlank { null }) },
+                                stringResource(R.string.messages_open_game),
+                                { onOpenGame(row.game) },
                                 half,
                                 primary = true,
                                 enabled = !busy,
                             )
-                        } else {
-                            // Opening read it; this is the way back, beside what it leads to.
+                        }
+
+                        row.webUrl != null -> {
                             PillButton(
-                                stringResource(R.string.messages_mark_unread),
-                                onMarkUnread,
+                                stringResource(R.string.messages_open_web),
+                                { onOpenWeb(row.webUrl) },
                                 half,
-                                enabled = !busy,
+                                primary = true,
                             )
-                            when {
-                                canWrite -> {
-                                    PillButton(
-                                        stringResource(R.string.messages_send_reply),
-                                        { onReply(draft) },
-                                        half,
-                                        primary = true,
-                                        enabled = !busy && draft.isNotBlank(),
-                                    )
-                                }
+                        }
 
-                                row.game != null -> {
-                                    PillButton(
-                                        stringResource(R.string.messages_open_game),
-                                        { onOpenGame(row.game) },
-                                        half,
-                                        primary = true,
-                                        enabled = !busy,
-                                    )
-                                }
-
-                                row.webUrl != null -> {
-                                    PillButton(
-                                        stringResource(R.string.messages_open_web),
-                                        { onOpenWeb(row.webUrl) },
-                                        half,
-                                        primary = true,
-                                    )
-                                }
-
-                                else -> {
-                                    Spacer(half)
-                                }
-                            }
+                        else -> {
+                            Spacer(half)
                         }
                     }
                 }
@@ -413,16 +307,96 @@ fun MessageSheet(
     }
 }
 
-/** Underlined on a transparent ground, as the board's comment field. */
+/**
+ * One conversation in the Players list, shaped like a game row: the server's mark, the
+ * player's picture and name, the last thing said ("You: " before the user's own), and how
+ * long ago. Unread messages in it make the name bold and put a dot before the time.
+ */
 @Composable
-private fun fieldColors() =
-    TextFieldDefaults.colors(
-        focusedContainerColor = Color.Transparent,
-        unfocusedContainerColor = Color.Transparent,
-        disabledContainerColor = Color.Transparent,
-        focusedIndicatorColor = colors.accent,
-        unfocusedIndicatorColor = colors.line,
-        cursorColor = colors.accent,
-        focusedTextColor = colors.ink,
-        unfocusedTextColor = colors.ink,
-    )
+fun ConversationRow(
+    conversation: Conversation,
+    serverName: String,
+    showIcon: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val unread = conversation.unread > 0
+    val partner = conversation.partner
+    val last = conversation.last
+    Column(
+        modifier
+            .fillMaxWidth()
+            .background(colors.surface)
+            .clickable(onClick = onClick)
+            .semantics {
+                stateDescription =
+                    listOfNotNull(
+                        "${conversation.unread} unread".takeIf { unread },
+                        "conversation on $serverName",
+                    ).joinToString(", ")
+            },
+    ) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 72.dp)) {
+            ServerBar(conversation.key.server, Modifier.align(Alignment.CenterStart).padding(start = 8.dp))
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (showIcon) {
+                    PlayerIcon(url = null, name = partner.handle, server = conversation.key.server, size = ICON_SIZE.dp)
+                    Spacer(Modifier.width(12.dp))
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row {
+                        Text(
+                            Formatting.opponent(partner.handle, partner.rank),
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        if (unread) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.CenterVertically)
+                                    .padding(end = 8.dp)
+                                    .size(8.dp)
+                                    .background(colors.accent, CircleShape),
+                            )
+                        }
+                        Text(
+                            Formatting.relative(last.message.sentAt),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.ink2,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                    Text(
+                        preview(last),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.ink2,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        Box(Modifier.padding(horizontal = 20.dp)) { Hairline() }
+    }
+}
+
+/** The last thing said in a conversation, on one line. */
+internal fun preview(entry: ChatEntry): String {
+    val said =
+        entry.card?.title
+            ?: entry.message.text
+                .lineSequence()
+                .map { it.trim() }
+                .firstOrNull { it.isNotEmpty() }
+            ?: entry.subject
+            ?: ""
+    return if (entry.mine) "You: $said" else said
+}

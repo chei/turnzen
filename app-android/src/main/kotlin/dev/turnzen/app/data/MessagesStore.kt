@@ -247,10 +247,23 @@ class MessagesStore(
         sentChanged()
     }
 
-    /** The Sent folder has a new message at its head: fetched afresh when it is next shown. */
-    private fun sentChanged() {
+    /**
+     * The Sent folder has a new message at its head: fetched afresh from the newest, as far
+     * as it had been loaded, so a chat shows what the user just wrote. What was held stays on
+     * show meanwhile; a failure leaves it, and the next opening of the screen starts again.
+     */
+    private suspend fun sentChanged() {
+        val held = _mailbox.value.sent ?: return
         pages.keys.removeAll { it.first == MessageFolder.SENT }
-        _mailbox.value = _mailbox.value.copy(sent = null, sentMore = false)
+        try {
+            repeat(MAX_ROUNDS) {
+                loadPage(MessageFolder.SENT)
+                val now = _mailbox.value
+                if (now.sent.orEmpty().size > held.size || !now.sentMore) return
+            }
+        } catch (e: GoServerException) {
+            // Shown as it was; the reply itself went through.
+        }
     }
 
     /**
