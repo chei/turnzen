@@ -67,6 +67,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.turnzen.app.R
 import dev.turnzen.app.data.PendingAnswer
+import dev.turnzen.app.ui.common.Enso
 import dev.turnzen.app.ui.common.Formatting
 import dev.turnzen.app.ui.common.Hairline
 import dev.turnzen.app.ui.common.OutcomeLabel
@@ -550,8 +551,14 @@ private fun EmptyState(
         Modifier.fillMaxWidth().padding(top = if (compact) 48.dp else 160.dp, start = 20.dp, end = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        StoneIcon(StoneColor.WHITE, 44.dp)
-        Spacer(Modifier.height(28.dp))
+        // Nothing waiting is the calm state, so it gets the ensō; the other tabs keep the stone.
+        if (tab == GamesTab.YOUR_TURN) {
+            Enso(120.dp)
+            Spacer(Modifier.height(16.dp))
+        } else {
+            StoneIcon(StoneColor.WHITE, 44.dp)
+            Spacer(Modifier.height(28.dp))
+        }
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
     }
 }
