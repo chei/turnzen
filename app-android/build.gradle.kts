@@ -25,6 +25,11 @@ val appVersionCode =
         major * 10000 + minor * 100 + patch
     }
 
+// Debug and preview builds install as io.github.chei.turnzen.dev, an app of their own. The
+// bare id is kept for the Play build, which is signed with another key: under one id Android
+// would refuse to install one over the other, and a tester would have to uninstall first.
+val devIdSuffix = ".dev"
+
 android {
     namespace = "dev.turnzen.app"
     compileSdk = 37
@@ -75,6 +80,9 @@ android {
                 manifestPlaceholders["appLabel"] = "Turnzen demo"
                 // The same board on a blue ground, to tell the two apart on the home screen.
                 manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher_demo"
+            } else {
+                applicationIdSuffix = devIdSuffix
+                manifestPlaceholders["appLabel"] = "Turnzen dev"
             }
         }
         release {
@@ -88,9 +96,13 @@ android {
         }
         // The release build, shrunk by R8 (~2.5 MB against the debug build's ~16 MB), signed
         // with the shared test key so it installs over a debug build and keeps its sign-ins.
+        // This is what the GitHub releases (Obtainium) carry: a development build, not the
+        // public app.
         create("preview") {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
+            applicationIdSuffix = devIdSuffix
+            manifestPlaceholders["appLabel"] = "Turnzen dev"
         }
     }
 
