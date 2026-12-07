@@ -27,6 +27,7 @@ Frame size is 390×844 (a common phone width); everything must adapt to other wi
 | `06-signin-two-servers.svg`, `06b-…`, `06c-…`, `06d-…-dark.svg` | Two-panel sign-in: nothing signed in, OGS signed in, both, dark |
 | `07-settings-two-servers.svg`, `07d-…-dark.svg` | Settings with one account panel per server |
 | `08-board-server-dot.svg` | Board header with the server dot |
+| `icon.png` | Launcher icon preview (from `generate_icon.py`; see "Launcher icon") |
 
 ## Principles
 
@@ -501,3 +502,31 @@ Plain verbs, sentence case, actions keep the same name through a flow: the butto
 happened and what to do ("Can't reach Dragon Go Server" / "Check your connection and try
 again."), never apologize, never stay vague, and never blame the user for a connection —
 the title names what we observed, the line below it says what to try.
+
+## Launcher icon (December 2026)
+
+Four ensō stones in a crosscut, close up on a wooden board: black on one diagonal, white on
+the other, with only the two lines each way of the four points they sit on. Preview:
+`icon.png`; `generate_icon.py` draws it (needs Pillow) and writes the layers into
+`app-android`'s res.
+
+- **Each stone is one brush stroke**, a thick, nearly closed ensō with a small irregular hole,
+  so it reads as a stone first and a circle second. The stroke is made of bristles that run
+  dry at different points, so the end turns stringy and the wood shows through it; the dry
+  tail runs over the stroke's start, so no gap reads as a letter.
+- **Two painters, two hands.** Black is firm and clockwise from the lower left, with a heavy
+  start and a short dry tail; white is lighter and counter-clockwise from the lower left,
+  swells midway and dries longer. The two stones of a colour are siblings, never copies:
+  each has its own seed.
+- **The stones are only paint.** Nothing behind them hides the board: the grid runs through
+  the holes and between the dry bristles. White paint has a faint shadow (`#3B2C14` at
+  22%, offset 0.6/0.9) so it reads on the wood.
+- Board: a diagonal gradient `#E2BF7E` → `#CFA562` with faint grain, a little lighter than
+  the in-app `board` token so the icon reads on dark home screens; grid in `boardLine` at
+  50%. The demo build swaps the wood for a blue ground (`#8DB6E0`) and keeps the stones.
+- Layers: the board is a vector drawable; the stones and the monochrome layer (themed icons:
+  black stones full, white at 45%) are WebP at every density, since their bristles would
+  make a vector drawable of some 300 KB.
+- Tried and dropped (December 2026): an open ensō beside a stone, which read as a letter
+  ("C", "N") at launcher size; ensō rings with a wood disc behind each, which hid the grid;
+  ponnuki and an atari shape on 3×3 lines, whose smaller stones blur at 48dp.
