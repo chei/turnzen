@@ -38,7 +38,9 @@ Creating new games is not in the app: it opens the server's website.
 
 Turnzen is not in a store yet; the long-term plan is to publish it on Google Play. Until
 then the [Releases page](https://github.com/chei/turnzen/releases) carries development
-builds: APKs signed with a test key, meant for testing rather than everyday use.
+builds: APKs signed with a test key, meant for testing rather than everyday use. They
+install as a separate app, "Turnzen dev" (`io.github.chei.turnzen.dev`), beside the future
+Play version.
 
 ## Build
 

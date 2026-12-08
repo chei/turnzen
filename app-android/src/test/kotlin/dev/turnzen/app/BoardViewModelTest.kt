@@ -992,14 +992,47 @@ class BoardViewModelTest : MainDispatcherTest() {
 
             val token = assertNotNull(h.vm.state.value.detail).summary.moveToken
             h.vm.toggleDead(strandedStone)
-            h.vm.askSendMarks()
-            assertEquals(PendingConfirmation.SEND_MARKS, h.vm.state.value.confirmation)
-            h.vm.confirm()
+            h.vm.sendMarks()
+            // No confirmation: the marks are a move, sent at once like a stone.
+            assertNull(h.vm.state.value.confirmation)
             advanceUntilIdle()
 
             // The server now holds the mark, and the game moved on like any other move.
             val onServer = client.scoreState(scoringGame, token)
             assertTrue(strandedStone in onServer.deadStones)
+            assertEquals(listOf(scoringGame), h.sent)
+        }
+
+    @Test
+    fun `sending marks takes the comment written on the board`() =
+        runTest(dispatcher) {
+            val comments = ArrayList<String?>()
+            val fake = FakeTurnBasedGoServerClient(latencyMillis = 0)
+            val recording =
+                object : TurnBasedGoServerClient by fake {
+                    override suspend fun disputeScore(
+                        id: GameId,
+                        token: MoveToken,
+                        toggle: List<Point>,
+                        comment: String?,
+                    ) {
+                        comments += comment
+                        fake.disputeScore(id, token, toggle, comment)
+                    }
+                }
+            val h = Harness(recording)
+            h.start(scoringGame)
+            advanceUntilIdle()
+
+            // Written on the board, as with a stone, and sent with the marks.
+            assertTrue(h.vm.state.value.canComment)
+            h.vm.onCommentChange("  That stone can't live  ")
+            h.vm.toggleDead(strandedStone)
+            h.vm.sendMarks()
+            advanceUntilIdle()
+
+            assertEquals(listOf<String?>("That stone can't live"), comments)
+            assertEquals("", h.vm.state.value.commentDraft)
             assertEquals(listOf(scoringGame), h.sent)
         }
 
@@ -1510,9 +1543,15 @@ class BoardViewModelTest : MainDispatcherTest() {
                     .map { it.text },
             )
 
+            // The opponent wrote, so the comment is offered as a reply to it.
+            assertTrue(h.vm.state.value.canReply)
+
             // It belongs to the move it came with: one step back and it is gone...
             h.vm.stepBack()
             assertEquals(emptyList(), h.vm.state.value.commentsAtCursor)
+            // ...and with nothing to answer, the comment is a plain one again.
+            assertFalse(h.vm.state.value.canReply)
+            assertTrue(h.vm.state.value.canComment)
 
             // ...while a trial stone tried in answer to it keeps it in view.
             h.vm.toCurrent()

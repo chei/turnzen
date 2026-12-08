@@ -71,6 +71,11 @@ def stone_icon(cx, cy, r, color):
     return f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{color}" stroke="{INK}" stroke-width="1"/>'
 
 
+def enso(cx, cy, size):
+    """The painted ensō over "No games waiting for you" (enso.png, from generate_enso.py)."""
+    return f'<image href="enso.png" x="{cx - size / 2}" y="{cy - size / 2}" width="{size}" height="{size}"/>'
+
+
 def settings_title():
     """Settings is a detail of the games list: a back arrow before its title, no bottom bar."""
     y = 80
@@ -239,8 +244,8 @@ def screen_games(empty=False, offline=False):
     s = frame_open() + status_bar()
     s += text(20, 88, "Your move", 26, 600)
     if empty:
-        s += stone_icon(W / 2, 370, 22, WHITE)
-        s += text(W / 2, 430, "No games waiting for you", 17, 500, INK, "middle")
+        s += enso(W / 2, 300, 220)
+        s += text(W / 2, 462, "No games waiting for you", 17, 500, INK, "middle")
         return s + "</svg>"
     if offline:
         # Built like the empty state, not like an error: nothing is red, and the action

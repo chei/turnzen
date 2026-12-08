@@ -263,6 +263,7 @@ class DgsClient(
         id: GameId,
         token: MoveToken,
         toggle: List<Point>,
+        comment: String?,
     ) {
         quickDo(
             method = HttpMethod.POST,
@@ -271,12 +272,14 @@ class DgsClient(
             "gid" to id.value,
             "move_id" to token.value,
             *scoreMoves(toggle),
+            *messageParam(comment),
         )
     }
 
     override suspend fun acceptScore(
         id: GameId,
         token: MoveToken,
+        comment: String?,
     ) {
         // An empty move list plus agree=1: the spec asks for the agreement to be explicit
         // rather than implied by sending nothing, so a client cannot agree by slip.
@@ -288,7 +291,14 @@ class DgsClient(
             "move_id" to token.value,
             "move" to "",
             "agree" to "1",
+            *messageParam(comment),
         )
+    }
+
+    /** A message for the scoring move, as `score` takes it like `move` does; none when blank. */
+    private fun messageParam(comment: String?): Array<Pair<String, String>> {
+        val message = comment?.trim().orEmpty()
+        return if (message.isEmpty()) emptyArray() else arrayOf("msg" to message)
     }
 
     /**

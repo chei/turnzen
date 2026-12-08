@@ -51,7 +51,7 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
-enum class PendingConfirmation { PASS, RESIGN, SEND_MARKS, ACCEPT_SCORE }
+enum class PendingConfirmation { PASS, RESIGN, ACCEPT_SCORE }
 
 /** Something that happened in the game and left no stone on the board to show for it. */
 enum class BoardEventKind {
@@ -206,7 +206,7 @@ data class BoardUiState(
     /** The comment field is open under the action row. */
     val writingComment: Boolean = false,
     /**
-     * The comment in the pass or resign dialog, which is what goes with that act. It starts as
+     * The comment in the pass, resign or scoring dialog, which is what goes with that act. It starts as
      * [commentDraft], so a comment written on the board is seen before it is sent, and is the
      * dialog's own copy: cancelling leaves the draft as it was.
      */
@@ -463,12 +463,13 @@ data class BoardUiState(
         get() = isMyTurn && detail != null && !sending && !loading
 
     /**
-     * A comment goes with a move, so it can be written exactly when a move can be made. Known
+     * A comment goes with a move, so it can be written exactly when a move can be made — in
+     * the scoring phase too, where it goes with the marks sent or the score accepted. Known
      * from the preview already, so the row is there from the start and never pushes the action
      * row down under a finger once the record arrives.
      */
     val canComment: Boolean
-        get() = isMyTurn && !isFinished && !isScoring
+        get() = isMyTurn && !isFinished
 
     /** The field shows once opened, and stays while it holds something. */
     val showCommentField: Boolean
@@ -504,6 +505,17 @@ data class BoardUiState(
         get() {
             val at = minOf(cursor, trialStart)
             return comments?.filter { it.afterMove == at }.orEmpty()
+        }
+
+    /**
+     * The opponent wrote something with the move on show and a comment can be written now:
+     * the comment is then offered as a reply, from beside their message, and is written
+     * under it, in place of the "Add a comment" row above the buttons.
+     */
+    val canReply: Boolean
+        get() {
+            val me = headerSummary?.myColor ?: return false
+            return canComment && commentsAtCursor.any { it.by != me }
         }
 
     /** The opponent's last move was a pass, so they have offered to end the game. */
@@ -1005,40 +1017,52 @@ class BoardViewModel(
         }
     }
 
-    fun askSendMarks() {
+    /**
+     * Sends the marks at once, with the board's comment, as Send does a stone: it is a move
+     * like any other — the opponent reviews the marks — so it needs no confirmation. Only
+     * accepting, which can end the game, asks first.
+     */
+    fun sendMarks() {
         val s = _state.value
-        if (s.canSettleScore && s.scoring?.changed == true) {
-            _state.update { it.copy(confirmation = PendingConfirmation.SEND_MARKS) }
-        }
+        if (s.canSettleScore && s.scoring?.changed == true) settleScore(accept = false, s.commentDraft)
     }
 
     fun askAcceptScore() {
         val s = _state.value
         if (s.canSettleScore && s.scoring?.changed == false) {
-            _state.update { it.copy(confirmation = PendingConfirmation.ACCEPT_SCORE) }
+            _state.update {
+                it.copy(
+                    confirmation = PendingConfirmation.ACCEPT_SCORE,
+                    confirmationComment = it.commentDraft,
+                )
+            }
         }
     }
 
     /**
      * Sends the marks the user made as a disagreement with the current ones, or agrees with
-     * the score as it stands. Both are moves in the scoring phase — the turn passes — so both
-     * step the queue on exactly as sending a stone does.
+     * the score as it stands, with [comment], if any. Both are moves in the scoring phase —
+     * the turn passes — so both step the queue on exactly as sending a stone does.
      */
-    private fun settleScore(accept: Boolean) {
+    private fun settleScore(
+        accept: Boolean,
+        comment: String,
+    ) {
         val s = _state.value
         val detail = s.detail ?: return
         val taps = s.scoring?.taps.orEmpty()
-        _state.update { it.copy(confirmation = null, sending = true, notice = null) }
+        val message = comment.trim().ifEmpty { null }
+        _state.update { it.copy(confirmation = null, confirmationComment = "", sending = true, notice = null) }
         viewModelScope.launch {
             try {
                 session.call {
                     if (accept) {
-                        it.acceptScore(gameId, detail.summary.moveToken)
+                        it.acceptScore(gameId, detail.summary.moveToken, message)
                     } else {
-                        it.disputeScore(gameId, detail.summary.moveToken, taps)
+                        it.disputeScore(gameId, detail.summary.moveToken, taps, message)
                     }
                 }
-                _state.update { it.copy(sending = false) }
+                _state.update { it.copy(sending = false, commentDraft = "", writingComment = false) }
                 delay(600)
                 onMoveSent(gameId)
                 games.onMovePlayed(gameId, detail.summary.moveNumber + 1)
@@ -1196,7 +1220,7 @@ class BoardViewModel(
 
     fun cancelConfirmation() = _state.update { it.copy(confirmation = null, confirmationComment = "") }
 
-    /** The comment field in the pass or resign dialog. */
+    /** The comment field in the pass, resign or scoring dialog. */
     fun onConfirmationCommentChange(text: String) = _state.update { it.copy(confirmationComment = text) }
 
     /** Opens the comment field under the action row. */
@@ -1221,8 +1245,7 @@ class BoardViewModel(
         when (s.confirmation) {
             PendingConfirmation.PASS -> submit(Move.Pass, s.confirmationComment)
             PendingConfirmation.RESIGN -> resign()
-            PendingConfirmation.SEND_MARKS -> settleScore(accept = false)
-            PendingConfirmation.ACCEPT_SCORE -> settleScore(accept = true)
+            PendingConfirmation.ACCEPT_SCORE -> settleScore(accept = true, s.confirmationComment)
             null -> Unit
         }
     }
