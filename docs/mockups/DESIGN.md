@@ -528,7 +528,11 @@ the other, with only the two lines each way of the four points they sit on. Prev
   so it reads as a stone first and a circle second. The stroke is made of bristles that run
   dry at different points, so the end turns stringy and the wood shows through it; the dry
   tail runs over the stroke's start, so no gap reads as a letter. The upper-left stone's stroke runs 25°
-  further than its seed gives: on the phone its dry gap read as unfinished.
+  further than its seed gives (on the phone its dry gap read as unfinished), and is turned
+  150° so its head faces the other stones: a stroke's head is flat on its outer side, and
+  on the diagonal nearest the round launcher mask it read as a rim cutting into the stone.
+  (The lower-left white stone's head sits on its outer diagonal too, but its shadow and
+  lighter, swelling start keep the edge round; it looked right on the phone.)
 - **Two painters, two hands.** Black is firm and clockwise from the lower left, with a heavy
   start and a short dry tail; white is lighter and counter-clockwise from the lower left,
   swells midway and dries longer. The two stones of a colour are siblings, never copies:
