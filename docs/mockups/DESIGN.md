@@ -527,13 +527,12 @@ the other, with only the two lines each way of the four points they sit on. Prev
 - **Each stone is one brush stroke**, a thick, nearly closed ensō with a small irregular hole,
   so it reads as a stone first and a circle second. The stroke is made of bristles that run
   dry at different points, so the end turns stringy and the wood shows through it; the dry
-  tail runs over the stroke's start, so no gap reads as a letter. The upper-left stone's stroke runs 25°
-  further than its seed gives (on the phone its dry gap read as unfinished), and is turned
-  150° so its head faces the other stones: a stroke's head is flat on its outer side, and
-  on the diagonal nearest the round launcher mask it read as a rim cutting into the stone.
-  (The lower-left white stone's head sits on its outer diagonal too, but its shadow and
-  lighter, swelling start keep the edge round; it looked right on the phone.)
-- **Two painters, two hands.** Black is firm and clockwise from the lower left, with a heavy
+  tail runs over the stroke's start, so no gap reads as a letter. To change a stone, its painter paints
+  it again (another seed); a stroke is never turned or stretched, so each hand stays one
+  hand. The upper-left stone was repainted so (December 2026): in its first painting the
+  stroke's head, flat on its outer side, sat on the diagonal nearest the round launcher
+  mask and read as a light rim cutting into the stone.
+- **Two painters, two hands.** Black is firm and clockwise from the left, with a heavy
   start and a short dry tail; white is lighter and counter-clockwise from the lower left,
   swells midway and dries longer. The two stones of a colour are siblings, never copies:
   each has its own seed.

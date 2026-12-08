@@ -28,7 +28,7 @@ DEMO_GROUND = "#8DB6E0"
 SHADOW = "#3B2C14"
 
 ARTISTS = {
-    # Black: firm, clockwise from lower left, a heavy pooled start, a short dry tail.
+    # Black: firm, clockwise from the left, a heavy pooled start, a short dry tail.
     "black": dict(dir=1, start=205, start_j=25, sweep=(376, 392), w=(1.0, 0.06), press_dip=0.10,
                   dry_from=0.80, dry_edge=0.25, ellipse=0.035, bristles=54, color="#15171A",
                   wobble=0.03),
@@ -41,11 +41,12 @@ ARTISTS = {
 # The crosscut: two lines each way, black on one diagonal and white on the other.
 LINES = [40, 68]
 RADIUS, WIDTH = 8.0, 10.4
-# (column, row, painter, seed, extra sweep, turn; both in degrees). The upper-left stone's stroke
-# is drawn on 25° further: at launcher size its gap read as unfinished. It is also turned 150°:
-# its head, flat on the outer side, sat on the upper-left diagonal, parallel to the launcher's
-# round mask, and read as a light rim cutting into the stone (December 2026).
-STONES = [(0, 0, "black", 111, 25, 150), (1, 1, "black", 112, 0, 0), (1, 0, "white", 121, 0, 0), (0, 1, "white", 122, 0, 0)]
+# (column, row, painter, seed). A seed is one painting of a stone: to change a stone, let its
+# painter paint it again with another seed, never turn or stretch the stroke, so each painter's
+# hand stays the same. The upper-left stone is seed 165 (December 2026): with 111 its head, flat
+# on the outer side, sat on the diagonal nearest the round launcher mask and read as a light
+# rim cutting into the stone.
+STONES = [(0, 0, "black", 165), (1, 1, "black", 112), (1, 0, "white", 121), (0, 1, "white", 122)]
 
 
 class Noise:
@@ -58,12 +59,12 @@ class Noise:
         return sum(a * math.sin(f * x + p) for a, f, p in self.terms)
 
 
-def brush_ring(cx, cy, artist, seed, extra=0, turn=0):
+def brush_ring(cx, cy, artist, seed):
     """One ensō stone as a list of bristle outlines (lists of points)."""
     A = ARTISTS[artist]
     rnd = random.Random(seed)
-    start = A["start"] + rnd.uniform(-A["start_j"], A["start_j"]) + turn
-    sweep = (rnd.uniform(*A["sweep"]) + extra) * A["dir"]
+    start = A["start"] + rnd.uniform(-A["start_j"], A["start_j"])
+    sweep = rnd.uniform(*A["sweep"]) * A["dir"]
     tilt = rnd.uniform(0, math.pi)
     nr, nw = Noise(rnd), Noise(rnd)
     wscale = WIDTH * (A["w"][0] + rnd.uniform(-A["w"][1], A["w"][1]))
@@ -152,8 +153,8 @@ def grid_path():
     return "".join(f"M0,{v} L108,{v} M{v},0 L{v},108 " for v in LINES).strip()
 
 
-STONE_SHAPES = [(LINES[c], LINES[r], artist, brush_ring(LINES[c], LINES[r], artist, seed, extra, turn))
-                for c, r, artist, seed, extra, turn in STONES]
+STONE_SHAPES = [(LINES[c], LINES[r], artist, brush_ring(LINES[c], LINES[r], artist, seed))
+                for c, r, artist, seed in STONES]
 
 # ---- Android vector drawables ------------------------------------------------------------
 
