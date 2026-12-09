@@ -291,6 +291,7 @@ class GamesViewModel(
             try {
                 val failures = store.refreshFinished()
                 transient.update { it.copy(refreshing = false, problems = shownProblems(failures)) }
+                warmFinished()
             } finally {
                 finishedInFlight = false
                 if (silent) transient.update { it.copy(checkingFinished = false) }
@@ -339,12 +340,14 @@ class GamesViewModel(
                 // that is down is already named by the games' own.
                 val messages = async { inbox.refresh() }
                 val failures = store.refresh()
+                // At once, before the messages and the rest: the first game is often opened
+                // within a second or two of the list appearing.
+                warmRunning()
                 afterRefresh(failures)
                 messages.await()
                 if (failures.size < accounts.signedIn.size) lastRefreshAt = System.nanoTime()
                 transient.update { it.copy(refreshing = false, problems = shownProblems(failures)) }
                 loadEndedGames()
-                warmFirstGame()
             } finally {
                 inFlight = false
                 if (silent) transient.update { it.copy(checking = false) }
@@ -370,6 +373,7 @@ class GamesViewModel(
             try {
                 val failures = store.loadOlderFinished()
                 if (failures.isNotEmpty()) transient.update { it.copy(problems = shownProblems(failures)) }
+                warmFinished()
             } finally {
                 transient.update { it.copy(checkingFinished = false) }
             }
@@ -377,15 +381,15 @@ class GamesViewModel(
     }
 
     /**
-     * Download the record of the game at the top of "Your turn" once the list lands, so the
-     * first game the user opens is already there. One game only: the rest of the queue is
-     * warmed a game at a time from the board itself.
+     * Brings every running game the list says has moved on up to date in the background, so
+     * that whichever the user opens is already there. See [GamesStore.warmRunning].
      */
-    private fun warmFirstGame() {
-        val first =
-            store.yourTurn.value
-                ?.firstOrNull()
-                ?.id ?: return
-        viewModelScope.launch { store.prefetch(first) }
+    private fun warmRunning() {
+        viewModelScope.launch { store.warmRunning() }
+    }
+
+    /** Keeps every game in the archive tab, each downloaded once. See [GamesStore.warmFinished]. */
+    private fun warmFinished() {
+        viewModelScope.launch { store.warmFinished() }
     }
 }

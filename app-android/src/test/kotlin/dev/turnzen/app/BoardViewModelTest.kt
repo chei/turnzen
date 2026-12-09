@@ -38,6 +38,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -293,6 +294,45 @@ class BoardViewModelTest : MainDispatcherTest() {
             assertNotNull(opened.position)
             advanceUntilIdle()
             assertEquals(1, downloads)
+        }
+
+    @Test
+    fun `a game opened while it is being warmed waits for that download`() =
+        runTest(dispatcher) {
+            val asked = ArrayList<GameId>()
+            val fake = FakeTurnBasedGoServerClient(latencyMillis = 0)
+            val slow =
+                object : TurnBasedGoServerClient by fake {
+                    override suspend fun game(id: GameId): GameDetail {
+                        asked += id
+                        delay(3_000)
+                        return fake.game(id)
+                    }
+                }
+            val h = Harness(slow)
+            h.session.signIn(Credentials("demo", "pw"))
+            h.games.refresh()
+            val first =
+                h.games.allRunning.value!!
+                    .first()
+                    .id
+
+            // The warm-up after the refresh is on its first game when the user opens it.
+            backgroundScope.launch { h.games.warmRunning() }
+            advanceTimeBy(1_000)
+            assertEquals(listOf(first), asked)
+            val vm = BoardViewModel(first, h.session, h.games, h.outbox) { }
+            vm.load()
+            runCurrent()
+            assertTrue(vm.state.value.loading)
+
+            // Two seconds later, not three: the rest of the download under way.
+            advanceTimeBy(2_001)
+            assertFalse(vm.state.value.loading)
+            assertNotNull(vm.state.value.position)
+            assertEquals(1, asked.count { it == first })
+            // The board warms the game after it; let that land before the test ends.
+            advanceUntilIdle()
         }
 
     /** The demo server, with game downloads failing while [down]: the lists still load. */
