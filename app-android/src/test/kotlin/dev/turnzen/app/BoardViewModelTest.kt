@@ -712,6 +712,50 @@ class BoardViewModelTest : MainDispatcherTest() {
         }
 
     @Test
+    fun `reopening a game counted since shows no marks from its scoring phase while it loads`() =
+        runTest(dispatcher) {
+            val fake = FakeTurnBasedGoServerClient(latencyMillis = 0)
+            // The download of the finished game takes a while, as it does on OGS.
+            val slow =
+                object : TurnBasedGoServerClient by fake {
+                    var latency = 0L
+
+                    override suspend fun game(id: GameId): GameDetail {
+                        delay(latency)
+                        return fake.game(id)
+                    }
+                }
+            val h = Harness(slow)
+            h.start(scoringGame)
+            advanceUntilIdle()
+            assertTrue(h.vm.state.value.isScoring)
+
+            fake.acceptScore(
+                scoringGame,
+                h.vm.state.value.detail!!
+                    .summary.moveToken,
+            )
+            h.games.refresh()
+            h.games.refreshFinished()
+            slow.latency = 5_000
+            // The same board, kept since the scoring phase, opened again.
+            h.vm.load()
+            runCurrent()
+
+            val loading = h.vm.state.value
+            assertTrue(loading.loading)
+            // The empty grid of the loading board carries no territory from the old marks.
+            assertNull(loading.scoring)
+            assertFalse(loading.showingScore)
+
+            advanceUntilIdle()
+            val s = h.vm.state.value
+            assertFalse(s.loading)
+            assertTrue(s.showingFinalScore)
+            assertTrue(assertNotNull(s.position).board.stones().any())
+        }
+
+    @Test
     fun `a server score the device cannot reproduce gets no breakdown`() =
         runTest(dispatcher) {
             val fake = FakeTurnBasedGoServerClient(latencyMillis = 0)
