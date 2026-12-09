@@ -500,9 +500,13 @@ data class BoardUiState(
      * board's line shares with the game: inside a trial that is the move it branched from, so
      * the opponent's message stays in view while the answer to it is being worked out. At the
      * current position of a running game this is what the opponent said with their last move.
+     *
+     * None while no record is on the board: a reopened game loads standing at move 0 with the
+     * comments of the earlier visit still held, which flashed the "Have fun" said at the start.
      */
     val commentsAtCursor: List<GameComment>
         get() {
+            if (replay == null) return emptyList()
             val at = minOf(cursor, trialStart)
             return comments?.filter { it.afterMove == at }.orEmpty()
         }
