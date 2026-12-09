@@ -1,8 +1,12 @@
 package dev.turnzen.app.data
 
 import android.content.Context
+import dev.turnzen.game.GameResult
+import dev.turnzen.game.Point
+import dev.turnzen.game.ResultReason
 import dev.turnzen.game.ScoringRules
 import dev.turnzen.game.StoneColor
+import dev.turnzen.game.sgf.SgfCoordinates
 import dev.turnzen.game.sgf.SgfGameRecords
 import dev.turnzen.goserver.CommentVisibility
 import dev.turnzen.goserver.GameComment
@@ -10,6 +14,7 @@ import dev.turnzen.goserver.GameDetail
 import dev.turnzen.goserver.GameId
 import dev.turnzen.goserver.GameInfo
 import dev.turnzen.goserver.PlayerDetail
+import dev.turnzen.goserver.ScoreState
 import dev.turnzen.goserver.ServerId
 import dev.turnzen.goserver.TournamentRef
 import kotlinx.serialization.json.Json
@@ -154,9 +159,10 @@ class FileRecordCache(
 internal object RecordCodec {
     /**
      * Raised whenever what a server's text reads as changes, so records stored before are
-     * downloaded again rather than kept: 2 = DGS comments with `&#NNN;` decoded (0.3.8).
+     * downloaded again rather than kept: 2 = DGS comments with `&#NNN;` decoded (0.3.8);
+     * 3 = a finished game's count kept with it, now that finished games are stored too.
      */
-    private const val VERSION = 2
+    private const val VERSION = 3
 
     fun encode(record: StoredRecord): String {
         val detail = record.detail
@@ -166,6 +172,7 @@ internal object RecordCodec {
             put("summary", GamesCodec.game(detail.summary))
             put("sgf", SgfGameRecords.write(detail.record))
             detail.info?.let { put("info", info(it)) }
+            detail.finalScore?.let { put("finalScore", score(it)) }
             detail.comments?.let { comments ->
                 put(
                     "comments",
@@ -211,6 +218,7 @@ internal object RecordCodec {
                                         visibility = CommentVisibility.valueOf(o.string("visibility")!!),
                                     )
                                 },
+                            finalScore = (root["finalScore"] as? JsonObject)?.let(::score),
                         ),
                     fetchedAt = root.instant("fetchedAt")!!,
                 )
@@ -219,6 +227,48 @@ internal object RecordCodec {
             // Malformed JSON or SGF, a missing field, an enum value this build does not know.
             null
         }
+
+    private fun score(score: ScoreState): JsonObject =
+        buildJsonObject {
+            score.result?.let { result ->
+                put(
+                    "result",
+                    buildJsonObject {
+                        put("winner", result.winner?.name)
+                        put("margin", result.margin)
+                        put("by", result.by.name)
+                    },
+                )
+            }
+            put("rules", score.rules?.name)
+            put("dead", points(score.deadStones))
+            put("black", points(score.blackTerritory))
+            put("white", points(score.whiteTerritory))
+            put("dame", points(score.dame))
+        }
+
+    private fun score(o: JsonObject): ScoreState =
+        ScoreState(
+            result =
+                (o["result"] as? JsonObject)?.let { r ->
+                    GameResult(
+                        winner = r.string("winner")?.let(StoneColor::valueOf),
+                        margin = r.double("margin"),
+                        by = ResultReason.valueOf(r.string("by")!!),
+                    )
+                },
+            rules = o.string("rules")?.let(ScoringRules::valueOf),
+            deadStones = points(o.string("dead")!!),
+            blackTerritory = points(o.string("black")!!),
+            whiteTerritory = points(o.string("white")!!),
+            dame = points(o.string("dame")!!),
+        )
+
+    /** Points as SGF writes them, two letters each ("aabb"), in the order they were held. */
+    private fun points(points: Set<Point>): String = points.joinToString("") { SgfCoordinates.encode(it) }
+
+    private fun points(text: String): Set<Point> =
+        text.chunked(2).mapTo(LinkedHashSet()) { SgfCoordinates.decodePoint(it) }
 
     private fun info(info: GameInfo): JsonObject =
         buildJsonObject {

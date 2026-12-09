@@ -39,6 +39,7 @@ import dev.turnzen.ogs.OgsClient
 import dev.turnzen.ogs.net.OkHttpOgs
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.io.File
 
 /**
  * Composition root. The only place in the UI module that knows the concrete server
@@ -135,6 +136,7 @@ class AppContainer(
             accounts,
             cache = PrefsGamesCache(appContext),
             records = FileRecordCache(appContext),
+            finishedRecords = FileRecordCache(File(appContext.filesDir, "finished-records")),
             marksStore = gameMarks,
             tournaments = PrefsTournamentNames(appContext),
         ) { seen -> watchState.update { TurnWatch.seen(it, seen) } }

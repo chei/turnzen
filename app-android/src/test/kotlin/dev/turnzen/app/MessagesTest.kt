@@ -24,6 +24,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -182,7 +183,12 @@ class MessagesTest : MainDispatcherTest() {
         runTest(dispatcher) {
             val session = sessionFor(demo()).also { it.signIn(Credentials("demo", "pw")) }
             val accounts = Accounts(listOf(session))
-            val vm = GamesViewModel(accounts, GamesStore(accounts), MessagesStore(accounts))
+            val vm =
+                GamesViewModel(
+                    accounts,
+                    GamesStore(accounts, computeContext = EmptyCoroutineContext),
+                    MessagesStore(accounts),
+                )
             backgroundScope.launch { vm.state.collect {} }
 
             vm.refresh()

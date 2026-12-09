@@ -9,9 +9,12 @@ import dev.turnzen.app.data.PrefsTournamentNames
 import dev.turnzen.app.data.StoredRecord
 import dev.turnzen.app.fake.FakeTurnBasedGoServerClient
 import dev.turnzen.goserver.Credentials
+import dev.turnzen.goserver.GameDetail
 import dev.turnzen.goserver.GameId
+import dev.turnzen.goserver.GoServerException
 import dev.turnzen.goserver.ServerId
 import dev.turnzen.goserver.TournamentRef
+import dev.turnzen.goserver.TurnBasedGoServerClient
 import kotlinx.coroutines.test.runTest
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
@@ -160,5 +163,88 @@ class GamesCacheTest {
             assertNull(FileRecordCache(dir).read(stray))
             assertNotNull(FileRecordCache(dir).read(kept))
             dir.deleteRecursively()
+        }
+
+    /** The demo server, counting the games it is asked for. */
+    private class Counting(
+        val fake: FakeTurnBasedGoServerClient = FakeTurnBasedGoServerClient(latencyMillis = 0),
+    ) : TurnBasedGoServerClient by fake {
+        val asked = ArrayList<GameId>()
+        var limited = false
+
+        override suspend fun game(id: GameId): GameDetail {
+            asked += id
+            if (limited) throw GoServerException.RateLimited("quota_exceeded")
+            return fake.game(id)
+        }
+    }
+
+    @Test
+    fun `warming downloads every running game once, and nothing while none moves on`() =
+        runTest {
+            val client = Counting()
+            val session = sessionFor(client)
+            session.signIn(Credentials("demo", "pw"))
+            val store = GamesStore(Accounts(listOf(session)))
+            store.refresh()
+            val running = store.allRunning.value!!.map { it.id }
+
+            store.warmRunning()
+            assertEquals(running.toSet(), client.asked.toSet())
+            assertEquals(running.size, client.asked.size)
+            // The list vouches for every one of them now: nothing is asked again.
+            store.refresh()
+            store.warmRunning()
+            assertEquals(running.size, client.asked.size)
+            running.forEach { assertNotNull(store.cachedDetail(it)) }
+        }
+
+    @Test
+    fun `a server that says it is asked too much is left alone for the rest of the warm-up`() =
+        runTest {
+            val client = Counting().apply { limited = true }
+            val session = sessionFor(client)
+            session.signIn(Credentials("demo", "pw"))
+            val store = GamesStore(Accounts(listOf(session)))
+            store.refresh()
+
+            store.warmRunning()
+            assertEquals(1, client.asked.size)
+        }
+
+    @Test
+    fun `finished games are downloaded once and kept, with their count`() =
+        runTest {
+            val running = createTempDirectory().toFile()
+            val finished = createTempDirectory().toFile()
+            val client = Counting()
+            val session = sessionFor(client)
+            session.signIn(Credentials("demo", "pw"))
+
+            fun store() =
+                GamesStore(
+                    Accounts(listOf(session)),
+                    records = FileRecordCache(running),
+                    finishedRecords = FileRecordCache(finished),
+                )
+            val first = store()
+            first.refreshFinished()
+            val archive = first.finished.value!!.map { it.id }
+            assertTrue(archive.isNotEmpty())
+            first.warmFinished()
+            assertEquals(archive.toSet(), client.asked.toSet())
+
+            // A later run: the running list's refresh leaves them be, and nothing is downloaded again.
+            client.asked.clear()
+            val later = store()
+            later.refresh()
+            later.refreshFinished()
+            later.warmFinished()
+            assertTrue(client.asked.none { it in archive })
+            val counted = archive.mapNotNull { later.cachedDetail(it) }.filter { it.finalScore != null }
+            assertTrue(counted.isNotEmpty())
+            counted.forEach { assertEquals(session.call { s -> s.game(it.summary.id) }.finalScore, it.finalScore) }
+            running.deleteRecursively()
+            finished.deleteRecursively()
         }
 }

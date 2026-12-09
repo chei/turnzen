@@ -740,8 +740,8 @@ class BoardViewModel(
         viewModelScope.launch {
             val detail =
                 try {
-                    known ?: session.call { it.game(gameId) }.also {
-                        games.cache(it)
+                    // The warm-up after a refresh may be downloading this very game: join it.
+                    known ?: games.download(gameId, join = !refetch).also {
                         clocksFetchedAt = it.summary.moveNumber
                         fetchedAt = now()
                     }

@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -65,7 +66,11 @@ class GamesViewModelTest : MainDispatcherTest() {
             val client = CountingClient()
             val session = sessionFor(client)
             session.signIn(Credentials("demo", "pw"))
-            val vm = GamesViewModel(Accounts(listOf(session)), GamesStore(Accounts(listOf(session))))
+            val vm =
+                GamesViewModel(
+                    Accounts(listOf(session)),
+                    GamesStore(Accounts(listOf(session)), computeContext = EmptyCoroutineContext),
+                )
             backgroundScope.launch { vm.state.collect {} }
 
             // The running lists are on screen; the archive has not been asked for.
@@ -101,7 +106,11 @@ class GamesViewModelTest : MainDispatcherTest() {
             val client = FlakyClient()
             val session = sessionFor(client)
             session.signIn(Credentials("demo", "pw"))
-            val vm = GamesViewModel(Accounts(listOf(session)), GamesStore(Accounts(listOf(session))))
+            val vm =
+                GamesViewModel(
+                    Accounts(listOf(session)),
+                    GamesStore(Accounts(listOf(session)), computeContext = EmptyCoroutineContext),
+                )
             // The state flow only runs while something collects it.
             backgroundScope.launch { vm.state.collect {} }
 
@@ -123,10 +132,19 @@ class GamesViewModelTest : MainDispatcherTest() {
             val client = FlakyClient(offline = false)
             val session = sessionFor(client)
             session.signIn(Credentials("demo", "pw"))
-            GamesStore(Accounts(listOf(session)), cache = PrefsGamesCache(prefs)).refresh()
+            GamesStore(
+                Accounts(listOf(session)),
+                cache = PrefsGamesCache(prefs),
+                computeContext = EmptyCoroutineContext,
+            ).refresh()
 
             client.offline = true
-            val store = GamesStore(Accounts(listOf(session)), cache = PrefsGamesCache(prefs))
+            val store =
+                GamesStore(
+                    Accounts(listOf(session)),
+                    cache = PrefsGamesCache(prefs),
+                    computeContext = EmptyCoroutineContext,
+                )
             val vm = GamesViewModel(Accounts(listOf(session)), store)
             backgroundScope.launch { vm.state.collect {} }
             vm.refresh()
@@ -146,7 +164,11 @@ class GamesViewModelTest : MainDispatcherTest() {
             val client = FlakyClient()
             val session = sessionFor(client)
             session.signIn(Credentials("demo", "pw"))
-            val vm = GamesViewModel(Accounts(listOf(session)), GamesStore(Accounts(listOf(session))))
+            val vm =
+                GamesViewModel(
+                    Accounts(listOf(session)),
+                    GamesStore(Accounts(listOf(session)), computeContext = EmptyCoroutineContext),
+                )
             backgroundScope.launch { vm.state.collect {} }
 
             vm.refresh()
@@ -168,7 +190,11 @@ class GamesViewModelTest : MainDispatcherTest() {
             val client = FlakyClient(offline = false)
             val session = sessionFor(client)
             session.signIn(Credentials("demo", "pw"))
-            val vm = GamesViewModel(Accounts(listOf(session)), GamesStore(Accounts(listOf(session))))
+            val vm =
+                GamesViewModel(
+                    Accounts(listOf(session)),
+                    GamesStore(Accounts(listOf(session)), computeContext = EmptyCoroutineContext),
+                )
             backgroundScope.launch { vm.state.collect {} }
             vm.refreshOnShow()
             advanceUntilIdle()
@@ -189,7 +215,11 @@ class GamesViewModelTest : MainDispatcherTest() {
             val client = FlakyClient(FakeTurnBasedGoServerClient(latencyMillis = 1_000))
             val session = sessionFor(client)
             session.signIn(Credentials("demo", "pw"))
-            val vm = GamesViewModel(Accounts(listOf(session)), GamesStore(Accounts(listOf(session))))
+            val vm =
+                GamesViewModel(
+                    Accounts(listOf(session)),
+                    GamesStore(Accounts(listOf(session)), computeContext = EmptyCoroutineContext),
+                )
             backgroundScope.launch { vm.state.collect {} }
             vm.refreshOnShow()
             advanceUntilIdle()
@@ -211,7 +241,11 @@ class GamesViewModelTest : MainDispatcherTest() {
             val client = FlakyClient()
             val session = sessionFor(client)
             session.signIn(Credentials("demo", "pw"))
-            val vm = GamesViewModel(Accounts(listOf(session)), GamesStore(Accounts(listOf(session))))
+            val vm =
+                GamesViewModel(
+                    Accounts(listOf(session)),
+                    GamesStore(Accounts(listOf(session)), computeContext = EmptyCoroutineContext),
+                )
             backgroundScope.launch { vm.state.collect {} }
             vm.refreshOnShow()
             advanceUntilIdle()
@@ -227,7 +261,7 @@ class GamesViewModelTest : MainDispatcherTest() {
         runTest(dispatcher) {
             val session = sessionFor(FakeTurnBasedGoServerClient(latencyMillis = 1_000))
             session.signIn(Credentials("demo", "pw"))
-            val store = GamesStore(Accounts(listOf(session)))
+            val store = GamesStore(Accounts(listOf(session)), computeContext = EmptyCoroutineContext)
             // The lists from an earlier look, as on returning to the app.
             store.refresh()
             val vm = GamesViewModel(Accounts(listOf(session)), store)
@@ -253,7 +287,11 @@ class GamesViewModelTest : MainDispatcherTest() {
         runTest(dispatcher) {
             val session = sessionFor(FakeTurnBasedGoServerClient(latencyMillis = 1_000))
             session.signIn(Credentials("demo", "pw"))
-            val vm = GamesViewModel(Accounts(listOf(session)), GamesStore(Accounts(listOf(session))))
+            val vm =
+                GamesViewModel(
+                    Accounts(listOf(session)),
+                    GamesStore(Accounts(listOf(session)), computeContext = EmptyCoroutineContext),
+                )
             backgroundScope.launch { vm.state.collect {} }
             vm.refreshOnShow()
             runCurrent()

@@ -14,6 +14,7 @@ import dev.turnzen.goserver.PendingAction
 import dev.turnzen.goserver.ScoreState
 import dev.turnzen.goserver.ServerId
 import dev.turnzen.goserver.TournamentRef
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Clock
@@ -72,6 +74,11 @@ class GamesStore(
     private val cache: GamesCache = GamesCache.None,
     /** Where downloaded game records are kept between runs of the app. */
     private val records: RecordCache = RecordCache.None,
+    /**
+     * Where the records of finished games are kept: apart from the running ones, which each
+     * refresh prunes to the running list, and pruned to the archive tab's list instead.
+     */
+    private val finishedRecords: RecordCache = RecordCache.None,
     /** Where the marks of games not looked at yet are kept between runs. See [GameMarks]. */
     private val marksStore: GameMarksStore = GameMarksStore.None,
     /** The names of tournaments seen in records, for games whose record has gone. */
@@ -479,6 +486,12 @@ class GamesStore(
             limit < FINISHED_MAX &&
             (merged.size > limit || answers.any { (_, answer) -> (answer.getOrNull()?.size ?: 0) >= limit })
         _finished.value = merged.take(limit)
+        // The records of finished games no longer in the tab, or on the running list as just
+        // ended, have nothing left to open them from.
+        val kept = (_finished.value.orEmpty() + _marks.value.ended).mapTo(HashSet()) { it.id }
+        for (server in sessions.map { it.serverId }.filter { it !in failures }) {
+            finishedRecords.retain(server, kept.filterTo(HashSet()) { it.server == server })
+        }
         return failures
     }
 
@@ -504,7 +517,7 @@ class GamesStore(
      * run of the app or, kept on disk, an earlier one. The caller reuses it only while the
      * list agrees the game has not moved on.
      */
-    fun cachedDetail(id: GameId): GameDetail? = details[id] ?: records.read(id)?.detail?.also { remember(it) }
+    fun cachedDetail(id: GameId): GameDetail? = details[id] ?: storedRecord(id)?.detail?.also { remember(it) }
 
     /**
      * True when the list's [listed] says nothing about the game that [held] has not caught
@@ -524,7 +537,10 @@ class GamesStore(
      * The record kept on disk for [id], however old, and when it was downloaded: what the
      * board falls back on when the server cannot be reached and nothing current is held.
      */
-    fun storedRecord(id: GameId): StoredRecord? = records.read(id)
+    fun storedRecord(id: GameId): StoredRecord? =
+        // A game that has ended may still have its running record too, until the next
+        // refresh prunes it: the finished one is the later.
+        finishedRecords.read(id) ?: records.read(id)
 
     /**
      * [detail] with the user's clock as the games list last reported it. A held record is
@@ -553,7 +569,7 @@ class GamesStore(
     /** Remember a record just downloaded, so reopening the game costs nothing. */
     fun cache(detail: GameDetail) {
         remember(detail)
-        records.write(StoredRecord(detail, now()))
+        (if (detail.summary.isFinished) finishedRecords else records).write(StoredRecord(detail, now()))
     }
 
     private fun remember(detail: GameDetail) {
@@ -600,32 +616,105 @@ class GamesStore(
         return score
     }
 
+    /** Downloads under way, so that opening a game being warmed waits for that download. */
+    private val downloads = HashMap<GameId, CompletableDeferred<GameDetail?>>()
+
+    /**
+     * Downloads [id]'s record and keeps it. A download of the same game already under way
+     * (the warm-up after a refresh, usually) is joined rather than asked again, unless [join]
+     * is false: after the server has said the game moved on, one begun earlier may predate it.
+     * A joined download that fails leaves this call to ask for itself, so the error it throws
+     * is its own.
+     */
+    suspend fun download(
+        id: GameId,
+        join: Boolean = true,
+    ): GameDetail {
+        if (join) downloads[id]?.await()?.let { return it }
+        val mine = CompletableDeferred<GameDetail?>()
+        downloads[id] = mine
+        try {
+            val detail = accounts.session(id.server).call { it.game(id) }
+            cache(detail)
+            mine.complete(detail)
+            return detail
+        } finally {
+            // Failed or cancelled: whoever waits on it asks for itself.
+            mine.complete(null)
+            if (downloads[id] === mine) downloads.remove(id)
+        }
+    }
+
     /**
      * Download [id]'s record in the background so opening it is instantaneous — and, for a
      * game in scoring, its scoring state too, or the board would open without the marks
      * and switch to them a moment later. Skipped when a copy the games list agrees with is
-     * already held, so a warm game is never fetched twice. Best effort throughout: prefetching is an optimisation, and a failure here must
-     * never reach the user — the game simply loads normally when they open it.
-     *
-     * Deliberately narrow (the next game in the queue, and the first game waiting on the
-     * user) rather than "download everything": DGS meters requests with a quota, and the
-     * brief's bandwidth-consciousness argues against a silent bulk sync.
+     * already held, so a game that has not moved on costs nothing. Best effort: a failure
+     * here never reaches the user, the game simply loads when they open it.
      */
     suspend fun prefetch(id: GameId) {
-        val known = cachedDetail(id)
-        val summary = summary(id)
-        val session = accounts.session(id.server)
         try {
-            val detail =
-                if (known != null && listAgrees(summary, known)) {
-                    known
-                } else {
-                    session.call { it.game(id) }.also(::cache)
-                }
-            if (detail.summary.pendingAction != PendingAction.SCORE) return
-            if (cachedScore(id, detail.summary.moveToken) == null) readScore(detail)
+            warmOne(id)
         } catch (e: GoServerException) {
             // Never surfaced: the game is fetched for real when it is opened.
+        }
+    }
+
+    /** [prefetch], letting the server's errors through: [warm] stops asking a server that limits it. */
+    private suspend fun warmOne(id: GameId) {
+        if (id in outgoing) return
+        val known = cachedDetail(id)
+        val detail =
+            if (known != null && listAgrees(summary(id), known)) {
+                known
+            } else {
+                download(id)
+            }
+        if (detail.summary.pendingAction != PendingAction.SCORE) return
+        if (cachedScore(id, detail.summary.moveToken) == null) readScore(detail)
+    }
+
+    /**
+     * Brings the record of every running game the list says has moved on up to date, so
+     * that any of them opens at once — and those just ended on the running list, which
+     * download once. Games that have not moved on cost nothing: the list is what says so,
+     * one request for all of them, cheaper than asking about each.
+     *
+     * Your turn first, newest move first, as the list shows them. One game at a time per
+     * server, the servers side by side, so a long list does not land on a server as a burst;
+     * a server that says it is being asked too much is left alone until the next refresh.
+     */
+    suspend fun warmRunning() {
+        val games =
+            (shownYourTurn.value.orEmpty() + shownAllRunning.value.orEmpty() + _marks.value.ended)
+                .distinctBy { it.id }
+        warm(games.map { it.id })
+    }
+
+    /**
+     * Downloads the finished games in the archive tab that are not kept yet. Once is enough:
+     * a finished game does not change, so each costs a download the first time it is listed
+     * and never again.
+     */
+    suspend fun warmFinished() {
+        warm(_finished.value.orEmpty().map { it.id })
+    }
+
+    private suspend fun warm(ids: List<GameId>) {
+        coroutineScope {
+            ids.groupBy { it.server }.values.forEach { games ->
+                launch {
+                    for (id in games) {
+                        try {
+                            warmOne(id)
+                        } catch (e: GoServerException.RateLimited) {
+                            return@launch
+                        } catch (e: GoServerException) {
+                            // This one loads when it is opened; the next may still come.
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -761,6 +850,7 @@ class GamesStore(
         _listedAt.update { it - server }
         cache.forget(server)
         records.forget(server)
+        finishedRecords.forget(server)
     }
 
     fun clear() {
@@ -775,6 +865,7 @@ class GamesStore(
         _listedAt.value = emptyMap()
         cache.clear()
         records.clear()
+        finishedRecords.clear()
         details.clear()
         scores.clear()
         played.clear()

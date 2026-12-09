@@ -1634,13 +1634,22 @@ Decisions taken while building the MVP that refine or amend the sections above.
   strip is height the board can use, and the clock is not needed in view. With a game open
   it hides the navigation bar too, so the board has the full height of the screen. Narrower windows (portrait,
   split screen) keep the stacked layout unchanged.
-- **A narrow record prefetch, qualifying "don't call the network unless the user asked"**
-  (the stance above). `GamesStore` keeps a small cache of downloaded records and warms
-  exactly two things: the game at the top of "Your turn" when the list lands, and the queue's
-  *next* game while the current one is on screen. Stepping through the queue — the dominant
-  flow — is then instantaneous. Deliberately not a bulk sync of every waiting game: DGS
-  meters requests with a quota (`quota_count`/`quota_expire` in every QuickSuite reply), and
-  a player can have dozens of games they will never open in a session.
+- **Every running game warmed after each refresh, qualifying "don't call the network unless
+  the user asked"** (the stance above). Opening a game should be instant; most often it is the
+  first one in the list, seconds after the app opened. So as soon as a refresh brings the
+  list, `GamesStore.warmRunning` downloads the record of every running game the list says has
+  moved on since the copy held (your turn first, newest move first, one game at a time per
+  server, the servers side by side), and the games just ended on the running list. A game that
+  has not moved on costs nothing: the list's move numbers are the validator, one request for
+  every game, which is cheaper than an HTTP conditional request (a 304) per game would be —
+  DGS counts every request against its quota (`quota_count`/`quota_expire` in every
+  QuickSuite reply), a 304 included. A server that answers "asked too much"
+  (`RateLimited`) is left alone until the next refresh. Opening a game whose download is under
+  way joins that download instead of asking again. The finished games of the archive tab are
+  downloaded once each when the tab lists them, and kept: a finished game does not change.
+  This replaced (December 2026) a narrower prefetch of only the first "Your turn" game and the
+  queue's next one, which left the first game the user opened still loading; the queue's next
+  game is still warmed from the board, for a game the list moved on while the user played.
   Opening a game uses the held record when the games list (refreshed whenever it is shown)
   agrees the game has not moved on, which makes a warm game cost *no* request; when the list
   reports a higher move number the record is refetched, and the board shows its loading
@@ -1709,8 +1718,10 @@ Decisions taken while building the MVP that refine or amend the sections above.
   cannot be reached and nothing current is held, the board opens the stored copy anyway, with
   "Dragon Go Server is down. Showing the game from 16:42."; a move decided on it is refused
   before sending if the game has moved on. Only games downloaded on this phone are there —
-  no bulk sync, for DGS's quota. A record goes when the user plays in that game (it predates
-  the move), when the game leaves the running list, and with a sign-out. Private storage,
+  no download of games the user is not playing. A record goes when the user plays in that
+  game (it predates the move), when the game leaves the running list, and with a sign-out.
+  Finished games are kept apart (`finished-records`), with the count they ended on, for as
+  long as the archive tab lists them. Private storage,
   not shared: a folder of SGF files a file manager can see would be readable by any app with
   storage access; SGF export (post-MVP item 8) is the way to get a game out.
 - **Pass and resign are placed by what they are, not by how often they are used.** Resign is
