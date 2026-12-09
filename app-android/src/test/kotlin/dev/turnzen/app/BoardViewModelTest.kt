@@ -756,6 +756,47 @@ class BoardViewModelTest : MainDispatcherTest() {
         }
 
     @Test
+    fun `reopening a game shows no comment from its start while it loads`() =
+        runTest(dispatcher) {
+            val fake = FakeTurnBasedGoServerClient(latencyMillis = 0)
+            val slow =
+                object : TurnBasedGoServerClient by fake {
+                    var latency = 0L
+
+                    override suspend fun game(id: GameId): GameDetail {
+                        delay(latency)
+                        val detail = fake.game(id)
+                        // Said at the start of the game, before the first move.
+                        return detail.copy(comments = listOf(GameComment(0, StoneColor.WHITE, "Have fun")))
+                    }
+                }
+            val h = Harness(slow)
+            h.start(game)
+            advanceUntilIdle()
+            assertTrue(
+                h.vm.state.value.commentsAtCursor
+                    .isEmpty(),
+            )
+
+            slow.latency = 5_000
+            // The same board opened again, on a game that has moved on since.
+            h.vm.load(force = true)
+            runCurrent()
+
+            val loading = h.vm.state.value
+            assertTrue(loading.loading)
+            // The loading board stands at move 0, but it shows no game yet, so no comment either.
+            assertTrue(loading.commentsAtCursor.isEmpty())
+
+            advanceUntilIdle()
+            assertFalse(h.vm.state.value.loading)
+            assertTrue(
+                h.vm.state.value.commentsAtCursor
+                    .isEmpty(),
+            )
+        }
+
+    @Test
     fun `a server score the device cannot reproduce gets no breakdown`() =
         runTest(dispatcher) {
             val fake = FakeTurnBasedGoServerClient(latencyMillis = 0)
