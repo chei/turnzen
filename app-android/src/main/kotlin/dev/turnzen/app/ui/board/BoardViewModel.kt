@@ -727,6 +727,10 @@ class BoardViewModel(
                 trial = null,
                 trialStart = 0,
                 cursor = 0,
+                // The marks belong to the record just dropped. Kept, they were drawn on the
+                // empty loading grid — territory without a stone under it, for as long as the
+                // download took — when a game left open in scoring was reopened after its count.
+                scoring = null,
             )
         }
         viewModelScope.launch {
