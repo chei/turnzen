@@ -174,10 +174,12 @@
     <string name="settings_number_trial_stones">Number trial stones</string>
     <string name="settings_source">Source code</string>
     <string name="settings_report">Report a problem</string>
-    <string name="settings_group_notifications">Notifications</string>
+    <string name="settings_group_notifications">Notifications and app icon</string>
     <string name="settings_notify_your_move">Your move</string>
     <string name="settings_notify_low_time">Time running low</string>
     <string name="settings_notify_messages">New messages</string>
+    <string name="settings_live_icon">Live app icon</string>
+    <string name="settings_live_icon_text">Shows how many games are waiting for your move.</string>
     <string name="settings_check_every">Check every</string>
     <string name="settings_notifications_blocked">Android is blocking Turnzen\'s notifications.</string>
     <string name="settings_notifications_allow">Allow in Android settings</string>

@@ -42,6 +42,8 @@ android {
         versionName = appVersion
         manifestPlaceholders["appLabel"] = "Turnzen"
         manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher"
+        // The live app icon's variants are this followed by the number of stones.
+        manifestPlaceholders["liveIcon"] = "@mipmap/ic_launcher_live_"
 
         // Public project links shown on the Settings screen.
         buildConfigField("String", "SOURCE_URL", "\"https://github.com/chei/turnzen\"")
@@ -80,6 +82,7 @@ android {
                 manifestPlaceholders["appLabel"] = "Turnzen demo"
                 // The same board on a blue ground, to tell the two apart on the home screen.
                 manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher_demo"
+                manifestPlaceholders["liveIcon"] = "@mipmap/ic_launcher_demo_live_"
             } else {
                 applicationIdSuffix = devIdSuffix
                 manifestPlaceholders["appLabel"] = "Turnzen dev"

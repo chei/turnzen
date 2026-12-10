@@ -172,11 +172,21 @@ fun SettingsScreen(
                 viewModel.updateNotifications { it.copy(messages = on) }
                 if (on) switchOn()
             }
+            // No notification, so no permission to ask for: it needs only the check.
+            ToggleRow(stringResource(R.string.settings_live_icon), notifications.liveIcon) { on ->
+                viewModel.updateNotifications { it.copy(liveIcon = on) }
+            }
+            Text(
+                stringResource(R.string.settings_live_icon_text),
+                Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.ink2,
+            )
             if (notifications.anyOn) {
                 ValueRow(stringResource(R.string.settings_check_every), intervalLabel(notifications.checkEvery)) {
                     choosingInterval = true
                 }
-                if (!allowed) {
+                if (notifications.anyNotificationOn && !allowed) {
                     Spacer(Modifier.height(12.dp))
                     Text(
                         stringResource(R.string.settings_notifications_blocked),

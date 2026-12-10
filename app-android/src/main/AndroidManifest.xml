@@ -25,10 +25,6 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
             <!-- Where the browser is redirected once an OGS sign-in is done. A browser
                  opens an app from a link only when the app says it can be browsed to; it
                  carries nothing, it only brings the app back. singleTask, so the return
@@ -43,6 +39,192 @@
                     android:scheme="turnzen" />
             </intent-filter>
         </activity>
+
+        <!-- The launcher's entries into MainActivity: exactly one of them is enabled at a time.
+             The default one carries the ordinary icon; with "Live app icon" on, LiveIconN
+             carries the icon with N stones, one per game waiting for the user's move (see
+             LiveIcon.kt and the brief, "Live app icon"). Android has no other way for an app to
+             change its own launcher icon. -->
+        <activity-alias
+            android:name=".LauncherDefault"
+            android:exported="true"
+            android:icon="${appIcon}"
+            android:label="${appLabel}"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LiveIcon0"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="${liveIcon}0"
+            android:label="${appLabel}"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LiveIcon1"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="${liveIcon}1"
+            android:label="${appLabel}"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LiveIcon2"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="${liveIcon}2"
+            android:label="${appLabel}"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LiveIcon3"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="${liveIcon}3"
+            android:label="${appLabel}"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LiveIcon4"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="${liveIcon}4"
+            android:label="${appLabel}"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LiveIcon5"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="${liveIcon}5"
+            android:label="${appLabel}"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LiveIcon6"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="${liveIcon}6"
+            android:label="${appLabel}"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LiveIcon7"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="${liveIcon}7"
+            android:label="${appLabel}"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LiveIcon8"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="${liveIcon}8"
+            android:label="${appLabel}"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LiveIcon9"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="${liveIcon}9"
+            android:label="${appLabel}"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LiveIcon10"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="${liveIcon}10"
+            android:label="${appLabel}"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LiveIcon11"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="${liveIcon}11"
+            android:label="${appLabel}"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LiveIcon12"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="${liveIcon}12"
+            android:label="${appLabel}"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <service
             android:name=".signin.SignInKeepAwakeService"

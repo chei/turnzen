@@ -45,14 +45,13 @@ class TurnzenApplication : Application() {
                 .distinctUntilChanged()
                 .collect { on -> if (!on) container.answers.cancelAll() }
         }
-        // Any screen of the app coming to the foreground counts as seeing the notifications.
+        // Any screen of the app coming to the foreground counts as seeing the notifications;
+        // leaving the app updates the live icon.
         ProcessLifecycleOwner.get().lifecycle.addObserver(
             object : DefaultLifecycleObserver {
                 override fun onStart(owner: LifecycleOwner) = container.onForeground()
 
-                override fun onStop(owner: LifecycleOwner) {
-                    container.inForeground = false
-                }
+                override fun onStop(owner: LifecycleOwner) = container.onBackground()
             },
         )
     }
