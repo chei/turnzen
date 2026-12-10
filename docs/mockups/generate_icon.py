@@ -4,7 +4,8 @@
 Writes the adaptive icon's layers into app-android's res: the board (wood, grain, grid) as
 vector drawables, and the stones and the monochrome (themed-icon) layer as WebP images at every
 density, because the stones' hundreds of bristles would make a vector drawable of some 300 KB.
-Also writes a preview, icon.png, next to this script. Needs Pillow (pip install pillow). Run it
+Also writes the live app icon's layers (see "The live app icon" below) and the previews, icon.png
+and icon-live.png, next to this script. Needs Pillow (pip install pillow). Run it
 again after changing anything here; the output is deterministic (every random choice comes from
 a fixed seed).
 
@@ -213,11 +214,11 @@ def mask(shapes, px, dx=0.0, dy=0.0):
     return m
 
 
-def layer(px, mono):
-    """The stones at px×px, transparent elsewhere."""
+def layer(px, mono, stones=None):
+    """The stones (all four of the icon's by default) at px×px, transparent elsewhere."""
     big = px * SUPERSAMPLE
     img = Image.new("RGBA", (big, big), (0, 0, 0, 0))
-    for _, _, artist, shapes in STONE_SHAPES:
+    for _, _, artist, shapes in STONE_SHAPES if stones is None else stones:
         if mono:
             color, alpha = (255, 255, 255), 0.45 if artist == "white" else 1.0
         else:
@@ -237,6 +238,69 @@ for density, scale in DENSITIES.items():
     layer(px, mono=False).save(os.path.join(folder, "ic_launcher_foreground.webp"), lossless=True)
     layer(px, mono=True).save(os.path.join(folder, "ic_launcher_monochrome.webp"), lossless=True)
 
+# ---- the live app icon ----------------------------------------------------------------------
+# With "Live app icon" on, the launcher shows one stone for every game waiting for the user's
+# move, 0 to 12 (see the brief, "Live app icon"). The stones go on in the order of a game: the
+# icon's crosscut first, then eight moves that carry on from it, each on a point next to the
+# crosscut whose stone the launcher's mask shows part of (the corner points it hides on a round
+# mask are left out). Black 5 extends; white 6 ataris, black 7 runs; white 8 hanes under; black
+# 9 cuts in atari, white 10 runs; black 11 ataris, white 12 connects. The final position has no
+# atari, no empty triangle, and is not symmetric. Columns and rows count from the crosscut's
+# upper-left point, so -1 and 2 are the points just outside it.
+LIVE_MOVES = [
+    (0, 0, "black", 165), (1, 0, "white", 121), (1, 1, "black", 112), (0, 1, "white", 122),
+    (2, 1, "black", 201), (0, -1, "white", 202), (-1, 0, "black", 203), (1, 2, "white", 204),
+    (1, -1, "black", 205), (2, 0, "white", 206), (-1, 1, "black", 207), (0, 2, "white", 208),
+]
+LIVE_MAX = len(LIVE_MOVES)
+STEP = LINES[1] - LINES[0]
+
+
+def at(i):
+    return LINES[0] + STEP * i
+
+
+LIVE_SHAPES = [(at(c), at(r), artist, brush_ring(at(c), at(r), artist, seed)) for c, r, artist, seed in LIVE_MOVES]
+# Each stone is its own full-canvas image, stacked by a layer list per count: 24 small images
+# rather than 13 whole icons at every density. One density is enough: the launcher scales a
+# layer to the icon's size whatever the bitmap's own.
+LIVE_PX = 432
+NODPI = os.path.join(RES, "drawable-nodpi")
+os.makedirs(NODPI, exist_ok=True)
+for n, stone in enumerate(LIVE_SHAPES, start=1):
+    layer(LIVE_PX, mono=False, stones=[stone]).save(os.path.join(NODPI, f"ic_live_stone_{n}.webp"), lossless=True)
+    layer(LIVE_PX, mono=True, stones=[stone]).save(os.path.join(NODPI, f"ic_live_stone_{n}_mono.webp"), lossless=True)
+
+# The themed (monochrome) icon has no wood to show the board, and with no stone on it would be
+# blank: the live icons' monochrome layer carries the grid, faintly.
+write("ic_live_grid_mono.xml", HEAD + VEC.format(aapt="") +
+      f'    <path android:pathData="{grid_path()}" android:strokeColor="#FFFFFF"\n'
+      '        android:strokeWidth="1.1" android:strokeAlpha="0.35" />\n</vector>\n')
+
+
+def layer_list(items):
+    body = "".join(f'    <item android:drawable="@drawable/{d}" />\n' for d in items)
+    return (HEAD + '<layer-list xmlns:android="http://schemas.android.com/apk/res/android">\n' + body +
+            "</layer-list>\n")
+
+
+ANYDPI = os.path.join(RES, "mipmap-anydpi-v26")
+for n in range(LIVE_MAX + 1):
+    stones = [f"ic_live_stone_{i}" for i in range(1, n + 1)]
+    if stones:
+        write(f"ic_live_foreground_{n}.xml", layer_list(stones))
+    write(f"ic_live_monochrome_{n}.xml", layer_list(["ic_live_grid_mono"] + [f"{s}_mono" for s in stones]))
+    foreground = f"@drawable/ic_live_foreground_{n}" if stones else "@android:color/transparent"
+    for name, background in ((f"ic_launcher_live_{n}", "ic_launcher_background"),
+                             (f"ic_launcher_demo_live_{n}", "ic_launcher_demo_background")):
+        with open(os.path.join(ANYDPI, f"{name}.xml"), "w") as f:
+            f.write(HEAD + f"<!-- The live app icon with {n} stone{'' if n == 1 else 's'}. -->\n"
+                    '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+                    f'    <background android:drawable="@drawable/{background}" />\n'
+                    f'    <foreground android:drawable="{foreground}" />\n'
+                    f'    <monochrome android:drawable="@drawable/ic_live_monochrome_{n}" />\n'
+                    "</adaptive-icon>\n")
+
 # ---- preview: the full 108×108 canvas; launchers show the middle 72×72 under a mask ------
 
 PREVIEW = 432
@@ -254,5 +318,41 @@ for v in LINES:
     d.line([(0, v * k), (PREVIEW, v * k)], fill=rgb(LINE) + (128,), width=round(1.1 * k))
     d.line([(v * k, 0), (v * k, PREVIEW)], fill=rgb(LINE) + (128,), width=round(1.1 * k))
 board.alpha_composite(over)
+board_bg = board.copy()
 board.alpha_composite(layer(PREVIEW, mono=False))
 board.convert("RGB").save(os.path.join(HERE, "icon.png"))
+
+# ---- preview of the live icon: every count, as a round and a rounded-square launcher shows it --
+
+
+def visible(stones, size):
+    """The middle 72×72 of the canvas, which the launcher's mask cuts from, at size×size."""
+    img = board.copy() if stones is None else BOARD_ONLY.copy()
+    if stones is not None:
+        img.alpha_composite(layer(PREVIEW, mono=False, stones=stones))
+    k = PREVIEW / 108
+    return img.crop((round(18 * k), round(18 * k), round(90 * k), round(90 * k))).resize((size, size), Image.LANCZOS)
+
+
+def masked(img, round_):
+    s = img.size[0]
+    m = Image.new("L", (s * 4, s * 4), 0)
+    d = ImageDraw.Draw(m)
+    if round_:
+        d.ellipse([0, 0, s * 4 - 1, s * 4 - 1], fill=255)
+    else:
+        d.rounded_rectangle([0, 0, s * 4 - 1, s * 4 - 1], radius=round(s * 4 * 0.22), fill=255)
+    out = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    out.paste(img, (0, 0), m.resize((s, s), Image.LANCZOS))
+    return out
+
+
+BOARD_ONLY = Image.new("RGBA", (PREVIEW, PREVIEW))
+BOARD_ONLY.paste(board_bg)
+SIZE, GAP = 144, 24
+sheet = Image.new("RGBA", (GAP + (LIVE_MAX + 1) * (SIZE + GAP), GAP + 2 * (SIZE + GAP)), (32, 33, 36, 255))
+for n in range(LIVE_MAX + 1):
+    img = visible(LIVE_SHAPES[:n], SIZE)
+    for row, round_ in enumerate((True, False)):
+        sheet.alpha_composite(masked(img, round_), (GAP + n * (SIZE + GAP), GAP + row * (SIZE + GAP)))
+sheet.convert("RGB").save(os.path.join(HERE, "icon-live.png"))
