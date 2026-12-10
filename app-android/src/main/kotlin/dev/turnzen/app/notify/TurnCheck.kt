@@ -56,6 +56,8 @@ class TurnCheck(
     private val conditionalOn: () -> Boolean = { false },
     /** An answer has been played: say so, and take the game out of the user's turn. */
     private val onAnswerPlayed: (PlayedAnswer) -> Unit = {},
+    /** What the check found awaiting the user, per server that answered: for the live icon. */
+    private val onChecked: (Map<ServerId, List<GameSummary>>) -> Unit = {},
 ) {
     private val lock = Mutex()
 
@@ -99,6 +101,7 @@ class TurnCheck(
             val done = played.mapTo(HashSet()) { it.gameId }
             answered = answered.mapValues { (_, games) -> games.filterNot { it.id in done } }
         }
+        onChecked(answered)
         if (!prefs.anyOn) return
         // Switched off, this asks no server and only takes the notification down.
         checkMessages(prefs.messages, answered)

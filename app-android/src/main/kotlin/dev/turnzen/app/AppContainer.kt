@@ -21,6 +21,8 @@ import dev.turnzen.app.data.SessionManager
 import dev.turnzen.app.data.SettingsStore
 import dev.turnzen.app.fake.FakeTurnBasedGoServerClient
 import dev.turnzen.app.notify.CheckSchedule
+import dev.turnzen.app.notify.LiveIcon
+import dev.turnzen.app.notify.LiveIconChoice
 import dev.turnzen.app.notify.MessageWatch
 import dev.turnzen.app.notify.NotificationIcons
 import dev.turnzen.app.notify.Notifier
@@ -32,6 +34,7 @@ import dev.turnzen.app.signin.ServiceKeepAwake
 import dev.turnzen.dgs.DgsClient
 import dev.turnzen.dgs.http.OkHttpTransport
 import dev.turnzen.dgs.http.TurnzenUserAgent
+import dev.turnzen.goserver.GameSummary
 import dev.turnzen.goserver.GoServerException
 import dev.turnzen.goserver.ServerId
 import dev.turnzen.goserver.TurnBasedGoServerClient
@@ -184,7 +187,38 @@ class AppContainer(
             answers = answers,
             conditionalOn = { settings.settings.value.conditionalMoves },
             onAnswerPlayed = ::onAnswerPlayed,
+            onChecked = ::onChecked,
         )
+
+    /** The launcher icon, with a stone per game awaiting the user when "Live app icon" is on. */
+    val liveIcon = LiveIcon(appContext)
+
+    /**
+     * A background check found [answered], per server that answered: the live icon follows,
+     * unless the app is on screen (it follows when the user leaves; see [onBackground]).
+     */
+    private fun onChecked(answered: Map<ServerId, List<GameSummary>>) {
+        if (inForeground) return
+        val signedIn = accounts.signedIn.map { it.serverId }.toSet()
+        val waiting = LiveIconChoice.merge(signedIn, answered, games.yourTurn.value)
+        liveIcon.show(LiveIconChoice.stones(settings.settings.value.notifications.liveIcon, signedIn, waiting))
+    }
+
+    /**
+     * The user has left the app: the live icon shows what the games list shows now (their own
+     * moves included), or goes back to the ordinary icon when switched off. Not while the app
+     * is on screen, where a switch can close it on some launchers.
+     */
+    fun onBackground() {
+        inForeground = false
+        val on = settings.settings.value.notifications.liveIcon
+        val known = games.yourTurn.value
+        // Nothing listed yet (a first start that never loaded): leave the icon as it is.
+        if (on && known == null) return
+        val signedIn = accounts.signedIn.map { it.serverId }.toSet()
+        val waiting = LiveIconChoice.merge(signedIn, emptyMap(), known)
+        liveIcon.show(LiveIconChoice.stones(on, signedIn, waiting))
+    }
 
     /** Whether the app is on screen; kept by [TurnzenApplication]. */
     @Volatile

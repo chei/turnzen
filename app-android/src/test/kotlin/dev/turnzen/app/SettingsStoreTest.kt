@@ -103,4 +103,18 @@ class SettingsStoreTest {
         val afterRestart = SettingsStore(prefs).settings.value.notifications
         assertEquals(NotificationSettings(lowTime = true, checkEvery = CheckInterval.HOUR_3), afterRestart)
     }
+
+    @Test
+    fun `the live icon starts off, keeps the check running alone, and asks for no notification`() {
+        val prefs = FakeSharedPreferences()
+        val store = SettingsStore(prefs)
+        assertFalse(store.settings.value.notifications.liveIcon)
+
+        store.update { it.copy(notifications = NotificationSettings(liveIcon = true)) }
+
+        val afterRestart = SettingsStore(prefs).settings.value.notifications
+        assertTrue(afterRestart.liveIcon)
+        assertTrue(afterRestart.anyOn)
+        assertFalse(afterRestart.anyNotificationOn)
+    }
 }

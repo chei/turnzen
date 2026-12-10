@@ -545,6 +545,12 @@ the other, with only the two lines each way of the four points they sit on. Prev
 - Layers: the board is a vector drawable; the stones and the monochrome layer (themed icons:
   black stones full, white at 45%) are WebP at every density, since their bristles would
   make a vector drawable of some 300 KB.
+- **The live app icon** (December 2026; see the brief, "Live app icon"): the same board with
+  0 to 12 stones, one per game waiting for the user's move. The first four are the icon's
+  crosscut; the next eight are moves of a game around it, on the points just outside the
+  crosscut, which the launcher's mask cuts through, so only part of each shows. Every stone is
+  its own painting (seeds 201–208 for the new ones) and keeps its look in every variant.
+  Preview: `icon-live.png`, round and rounded-square masks.
 - Tried and dropped (December 2026): an open ensō beside a stone, which read as a letter
   ("C", "N") at launcher size; ensō rings with a wood disc behind each, which hid the grid;
   ponnuki and an atari shape on 3×3 lines, whose smaller stones blur at 48dp.

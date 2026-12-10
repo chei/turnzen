@@ -23,17 +23,26 @@ enum class CheckInterval(
     HOUR_3(180),
 }
 
-/** Every switch starts off: notifications are asked for, never assumed. */
+/**
+ * Every switch starts off: notifications, and the background check they need, are asked for,
+ * never assumed. The live app icon sits with them because it needs the same check.
+ */
 data class NotificationSettings(
     val yourMove: Boolean = false,
     val lowTime: Boolean = false,
     val checkEvery: CheckInterval = CheckInterval.MIN_30,
     /** New messages on a server (DGS's mailbox). */
     val messages: Boolean = false,
+    /** The launcher icon shows a stone for every game waiting for the user's move. */
+    val liveIcon: Boolean = false,
 ) {
+    /** Whether any notification is on: the ones that need Android's permission. */
+    val anyNotificationOn: Boolean
+        get() = yourMove || lowTime || messages
+
     /** Whether the background check has anything to do at all. */
     val anyOn: Boolean
-        get() = yourMove || lowTime || messages
+        get() = anyNotificationOn || liveIcon
 }
 
 /** Which colour scheme the app uses; SYSTEM follows the device setting. */
@@ -96,6 +105,7 @@ class SettingsStore internal constructor(
             .putBoolean(KEY_NOTIFY_LOW_TIME, next.notifications.lowTime)
             .putBoolean(KEY_NOTIFY_MESSAGES, next.notifications.messages)
             .putString(KEY_CHECK_EVERY, next.notifications.checkEvery.name)
+            .putBoolean(KEY_LIVE_ICON, next.notifications.liveIcon)
             .putBoolean(KEY_PLAYER_ICONS, next.playerIcons)
             .putBoolean(KEY_ROW_COLOURS, next.rowColours)
             .putBoolean(KEY_CONDITIONAL_MOVES, next.conditionalMoves)
@@ -126,6 +136,7 @@ class SettingsStore internal constructor(
                     checkEvery =
                         runCatching { CheckInterval.valueOf(prefs.getString(KEY_CHECK_EVERY, null) ?: "") }
                             .getOrDefault(CheckInterval.MIN_30),
+                    liveIcon = prefs.getBoolean(KEY_LIVE_ICON, false),
                 ),
             playerIcons = prefs.getBoolean(KEY_PLAYER_ICONS, true),
             rowColours = prefs.getBoolean(KEY_ROW_COLOURS, true),
@@ -142,6 +153,7 @@ class SettingsStore internal constructor(
         const val KEY_NOTIFY_LOW_TIME = "notify_low_time"
         const val KEY_NOTIFY_MESSAGES = "notify_messages"
         const val KEY_CHECK_EVERY = "notify_check_every"
+        const val KEY_LIVE_ICON = "live_app_icon"
         const val KEY_PLAYER_ICONS = "player_icons"
         const val KEY_ROW_COLOURS = "row_colours"
         const val KEY_CONDITIONAL_MOVES = "conditional_moves"

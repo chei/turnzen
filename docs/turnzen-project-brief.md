@@ -725,7 +725,8 @@ notification on, and both switches start off. Specified in a design interview on
 - Neither server pushes to third-party apps, so a WorkManager periodic job asks every
   signed-in server for the games awaiting the user (the same call as the Games screen),
   with a network constraint (any network — a check is a few kilobytes). Interval in Settings:
-  15 min, 30 min (default), 1 h or 3 h; it runs while either switch is on.
+  15 min, 30 min (default), 1 h or 3 h; it runs while any of the notification switches or the
+  live app icon (below) is on.
 - The low-time moment is not polled for. The user's clock runs only on their turn, so a
   check that sees "3 d left" knows the crossing is two days away and schedules a one-off job
   for it (at least 15 minutes out, so a paused clock does not spin). That job is a full check
@@ -747,7 +748,44 @@ notification on, and both switches start off. Specified in a design interview on
   switched off for the app), the group says so and links to Android's notification settings.
 - Permissions grow by POST_NOTIFICATIONS, plus what WorkManager declares for itself:
   ACCESS_NETWORK_STATE, WAKE_LOCK and RECEIVE_BOOT_COMPLETED (scheduled checks survive a
-  restart). All for notifications only.
+  restart). All for notifications and the live app icon only.
+
+## Live app icon (December 2026)
+
+The launcher icon can show, at a glance and without a sound, how many games are waiting for
+the user's move: one stone per game on the icon's board, an empty board when there are none.
+Decided with the owner on 10 December 2026; the icon depends on state only, never on time
+(no "you have not opened the app for a day" faces).
+
+- **Settings**: the Notifications group is called "Notifications and app icon", and its fourth
+  switch is "Live app icon", with "Shows how many games are waiting for your move." under it.
+  Off by default, like the notifications, because it needs the background check: the switch
+  is the user asking for it. On its own it runs the check (at "Check every", which shows when
+  any of the four is on) and posts nothing; it asks for no notification permission, and
+  Android's "notifications blocked" warning shows only when a notification switch is on. With
+  no notification on there is no launcher dot either: the icon is the signal.
+- **What it shows**: the number of games awaiting the user on every signed-in server, capped
+  at 12. The stones go on in the order of a game (`generate_icon.py`, "The live app icon"):
+  the icon's own crosscut (so 4 is the ordinary icon's stones), then eight moves around it on
+  the points whose stones the launcher's mask shows part of; the four corner points, hidden by
+  a round mask, are not used. Not signed in anywhere, or switched off: the ordinary icon.
+  The themed (monochrome) variants carry the grid faintly, so the empty board is not blank.
+- **When it changes**: when the user leaves the app (the games list as it stands then, the
+  user's own moves included), and after every background check while the app is not on
+  screen. Never while the app is on screen: a launcher switch can close the app on some
+  phones. A server that did not answer a check counts what the games list last showed for it.
+  Opening the app does not clear it: it is the state, not news.
+- **How**: Android lets an app change its launcher icon only by switching between
+  `activity-alias` entries declared in the manifest, one enabled at a time. MainActivity has
+  no launcher entry of its own; `.LauncherDefault` (enabled) carries the ordinary icon and
+  `.LiveIcon0`–`.LiveIcon12` (disabled until used) the live ones. `LiveIcon` switches only what
+  must change, the new entry on before the old one off, with DONT_KILL_APP; `LiveIconChoice`
+  is the plain-Kotlin decision, tested on the JVM. Each stone is one full-canvas WebP in
+  `drawable-nodpi`, and a layer list per count stacks them (about 150 KB for all thirteen
+  icons, against some 1.2 MB as whole icons at every density).
+- **Known risks, to watch on real phones**: a launcher may take a moment to redraw, may drop a
+  pinned home-screen shortcut when the entry behind it changes (the first update that moved
+  the launcher entry to `.LauncherDefault` too), or may keep the old icon in Recents.
 
 ## Player icons (October 2026)
 
