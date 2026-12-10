@@ -690,6 +690,30 @@ def screen_settings_conditional():
     return s + "</svg>"
 
 
+def screen_settings_live_icon():
+    """Settings: "Live app icon" as the fourth switch of the notifications group, on by itself:
+    the check runs for it ("Check every" shows) and no notification is posted."""
+    s = frame_open() + status_bar()
+    s += settings_title()
+    y = 130
+    s += text(20, y, "Notifications and app icon", 13, 500, INK2)
+    y += 14
+    for label in ("Your move", "Time running low", "New messages"):
+        y += 40
+        s += text(20, y, label, 16)
+        s += switch(W - 20, y - 5, on=False)
+        s += hairline(y + 14)
+    y += 40
+    s += text(20, y, "Live app icon", 16)
+    s += switch(W - 20, y - 5)
+    s += text(20, y + 26, "Shows how many games are waiting for your move.", 13, 400, INK2)
+    y += 70
+    s += text(20, y, "Check every", 16)
+    s += text(W - 20, y, "30 min", 16, 400, INK2, "end")
+    s += hairline(y + 14)
+    return s + "</svg>"
+
+
 def screen_messages():
     """The Messages screen: back arrow and title, two tabs, and the conversations with players,
     one row per player, an unread one in bold with an accent dot; "Load older" under the last."""
@@ -823,6 +847,7 @@ screens.update({
     "10c-settings-conditional-moves": screen_settings_conditional(),
     "11-messages": screen_messages(),
     "11b-chat": screen_chat(),
+    "12-settings-live-icon": screen_settings_live_icon(),
 })
 use_palette(DARK)
 screens.update({
