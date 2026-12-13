@@ -800,6 +800,11 @@ come from and why.
 - The board screen's header (the opponent) and the game info, after each player's stone
   (both players; the user's own from their account).
 - Settings, beside "Signed in as" on each account panel: the user's own.
+- The opponent's picture opens large in the game info on a tap, where the server has a
+  larger version (`largeIconUrl` on the client; OGS: an upload's 512 px size on
+  `user-uploads.online-go.com/<hash>-512.png`, the size list read from OGS's web client,
+  or a Gravatar at `s=512`). Not otherwise: a generated letter, DGS, or an icon URL whose
+  form is not recognised stays a plain icon. December 2026.
 - Notifications about one game — the your-move notification when it names a single game,
   and each low-time alert — as the large icon. A your-move summary of several games has
   none: it has no one opponent to show.

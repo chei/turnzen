@@ -52,6 +52,27 @@ internal object OgsIcons {
         val icon = player?.str("icon")?.takeIf { it.startsWith("https://") } ?: return null
         return if ("gravatar.com/" in icon) icon.replace(gravatarSize, "$1s=$SIZE") else icon
     }
+
+    /** Pixels for a picture shown on its own: sharp on a phone, and a size OGS's image host keeps. */
+    private const val LARGE = 512
+
+    /** An uploaded picture's name on OGS's image host: its hash, then `-<size>.png`. */
+    private val uploaded = Regex("""^([0-9a-fA-F]{16,32})(-\d+)?\.png$""")
+
+    /**
+     * [LARGE] pixels of the picture behind [iconUrl], or null. Gravatar draws any size; OGS's
+     * image host keeps each upload in a set of sizes (512 among them) under
+     * `user-uploads.online-go.com/<hash>-<size>.png`, whichever host the icon URL names.
+     */
+    fun large(iconUrl: String): String? {
+        if (!iconUrl.startsWith("https://")) return null
+        if ("gravatar.com/" in iconUrl) {
+            return if (gravatarSize.containsMatchIn(iconUrl)) iconUrl.replace(gravatarSize, "$1s=$LARGE") else null
+        }
+        val name = iconUrl.substringBefore('?').substringAfterLast('/')
+        val hash = uploaded.matchEntire(name)?.groupValues?.get(1) ?: return null
+        return "https://user-uploads.online-go.com/$hash-$LARGE.png"
+    }
 }
 
 /**

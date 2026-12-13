@@ -623,6 +623,8 @@ class OgsClient(
 
     override fun gameUrl(id: GameId): String = "$baseUrl/game/${id.value}"
 
+    override fun largeIconUrl(iconUrl: String): String? = OgsIcons.large(iconUrl)
+
     /** OGS keeps ladders and tournaments apart, each with its own page under its own path. */
     override fun tournamentUrl(tournament: TournamentRef): String =
         if (tournament.isLadder) "$baseUrl/ladder/${tournament.id}" else "$baseUrl/tournament/${tournament.id}"

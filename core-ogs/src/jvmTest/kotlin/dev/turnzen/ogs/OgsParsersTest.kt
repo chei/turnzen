@@ -215,4 +215,24 @@ class OgsParsersTest {
     private data class MoveTokenValue(
         val value: String,
     )
+
+    @Test
+    fun `a larger picture is asked for where OGS has one`() {
+        assertEquals(
+            "https://secure.gravatar.com/avatar/ab?s=512&d=retro",
+            OgsIcons.large("https://secure.gravatar.com/avatar/ab?s=128&d=retro"),
+        )
+        assertEquals(
+            "https://user-uploads.online-go.com/0f1e2d3c4b5a69780f1e2d3c4b5a6978-512.png",
+            OgsIcons.large("https://user-uploads.online-go.com/0f1e2d3c4b5a69780f1e2d3c4b5a6978-32.png"),
+        )
+        // The older image host: the same upload, asked for where OGS now keeps it.
+        assertEquals(
+            "https://user-uploads.online-go.com/0f1e2d3c4b5a6978-512.png",
+            OgsIcons.large("https://b0c2ddc39d13e1c0ddad-00.ssl.cf1.rackcdn.com/0f1e2d3c4b5a6978-32.png"),
+        )
+        assertNull(OgsIcons.large("https://avatars.example.invalid/2008-0f1e2d3c4b5a6978-32.png"))
+        assertNull(OgsIcons.large("http://user-uploads.online-go.com/0f1e2d3c4b5a6978-32.png"))
+        assertNull(OgsIcons.large("https://secure.gravatar.com/avatar/ab"))
+    }
 }

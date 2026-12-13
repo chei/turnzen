@@ -204,6 +204,10 @@ Use tabular figures for time and move counts so columns don't jitter.
   Under a picture nothing is drawn: the tint is only for the letter, since behind a
   picture it showed as a coloured hairline at the rounded edge.
   Decorative: TalkBack reads the name, not the picture.
+  In the game info the opponent's picture opens large on a tap, where the server has a
+  larger version (OGS: 512 px): a square with 8dp corners, up to 360dp wide, the name in
+  white under it on the dialog's dimmed backdrop. The small icon stands in, enlarged, until
+  the large one arrives. A tap anywhere or back closes it; it has no buttons.
 - **The title line never wraps.** A long outcome on the right ("Won by resignation") leaves
   the name little room; the handle is ellipsised and the rank kept, rather than the name
   breaking onto a second line and pushing the details out of the row.

@@ -242,6 +242,12 @@ interface TurnBasedGoServerClient {
     fun gameUrl(id: GameId): String?
 
     /**
+     * A larger version of a player's picture, given the [iconUrl] the server sent with them,
+     * for showing it on its own; null when the server has none to offer for it.
+     */
+    fun largeIconUrl(iconUrl: String): String? = null
+
+    /**
      * The [tournament]'s own page on the server's website, so its name can be a link to the
      * standings, pairings and rules this client does not show. Null when there is no such page.
      */

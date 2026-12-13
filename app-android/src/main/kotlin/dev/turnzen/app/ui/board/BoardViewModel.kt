@@ -652,6 +652,8 @@ class BoardViewModel(
     val gameUrl: String?
         get() = session.gameUrl(gameId)
 
+    fun largeIconUrl(iconUrl: String): String? = session.largeIconUrl(iconUrl)
+
     /** The web page of the tournament this game is played for, or null if none or no page. */
     val tournamentUrl: String?
         get() =
