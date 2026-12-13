@@ -11,6 +11,7 @@ import dev.turnzen.app.fake.FakeTurnBasedGoServerClient
 import dev.turnzen.goserver.Credentials
 import dev.turnzen.goserver.GameDetail
 import dev.turnzen.goserver.GameId
+import dev.turnzen.goserver.GameSummary
 import dev.turnzen.goserver.GoServerException
 import dev.turnzen.goserver.ServerId
 import dev.turnzen.goserver.TournamentRef
@@ -26,6 +27,10 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 
 class GamesCacheTest {
+    private companion object {
+        const val ICON = "https://secure.gravatar.com/avatar/00?s=128&d=retro"
+    }
+
     private val fetchedAt = Instant.fromEpochMilliseconds(1_790_500_000_000)
 
     @Test
@@ -109,6 +114,68 @@ class GamesCacheTest {
             assertEquals(fetchedAt, later.storedRecord(id)?.fetchedAt)
             dir.deleteRecursively()
         }
+
+    @Test
+    fun `the opponent's icon is kept with the record`() =
+        runTest {
+            val dir = createTempDirectory().toFile()
+            val session = sessionFor(FakeTurnBasedGoServerClient(latencyMillis = 0))
+            session.signIn(Credentials("demo", "pw"))
+            val store = GamesStore(Accounts(listOf(session)), records = FileRecordCache(dir), now = { fetchedAt })
+            store.refresh()
+            val id =
+                store.yourTurn.value!!
+                    .first()
+                    .id
+            val plain = session.call { it.game(id) }
+            val detail =
+                plain.copy(
+                    summary = plain.summary.copy(opponent = plain.summary.opponent.copy(iconUrl = ICON)),
+                )
+            store.cache(detail)
+
+            val later = GamesStore(Accounts(listOf(session)), records = FileRecordCache(dir))
+            assertEquals(
+                ICON,
+                later
+                    .cachedDetail(id)
+                    ?.summary
+                    ?.opponent
+                    ?.iconUrl,
+            )
+            dir.deleteRecursively()
+        }
+
+    @Test
+    fun `a record kept without the icon takes it from the games list`() =
+        runTest {
+            val fake = FakeTurnBasedGoServerClient(latencyMillis = 0)
+            // The list names the icon; the record, as one stored by an older build, does not.
+            val client =
+                object : TurnBasedGoServerClient by fake {
+                    override suspend fun myRunningGames() = fake.myRunningGames().map(::withIcon)
+
+                    override suspend fun gamesAwaitingMe() = fake.gamesAwaitingMe().map(::withIcon)
+                }
+            val session = sessionFor(client)
+            session.signIn(Credentials("demo", "pw"))
+            val store = GamesStore(Accounts(listOf(session)), now = { fetchedAt })
+            store.refresh()
+            val id =
+                store.yourTurn.value!!
+                    .first()
+                    .id
+            val record = session.call { it.game(id) }
+            assertNull(record.summary.opponent.iconUrl)
+            assertEquals(
+                ICON,
+                store
+                    .withListIcon(record)
+                    .summary.opponent.iconUrl,
+            )
+        }
+
+    private fun withIcon(g: GameSummary) = g.copy(opponent = g.opponent.copy(iconUrl = ICON))
 
     @Test
     fun `a tournament's name outlives the record that gave it`() =

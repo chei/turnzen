@@ -566,6 +566,17 @@ class GamesStore(
         return detail.copy(summary = detail.summary.copy(remainingTime = time), info = info)
     }
 
+    /**
+     * [detail] with the opponent's icon from the games list when it has none. Records stored
+     * before the icon was kept with them (up to 0.3.36) read back without one, and showed
+     * the generated letter on the board while the list beside it had the picture.
+     */
+    fun withListIcon(detail: GameDetail): GameDetail {
+        if (detail.summary.opponent.iconUrl != null) return detail
+        val icon = summary(detail.summary.id)?.opponent?.iconUrl ?: return detail
+        return detail.copy(summary = detail.summary.copy(opponent = detail.summary.opponent.copy(iconUrl = icon)))
+    }
+
     /** Remember a record just downloaded, so reopening the game costs nothing. */
     fun cache(detail: GameDetail) {
         remember(detail)
