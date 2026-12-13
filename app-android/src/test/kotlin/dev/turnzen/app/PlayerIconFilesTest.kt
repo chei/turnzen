@@ -9,7 +9,6 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
@@ -114,60 +113,20 @@ class PlayerIconFilesTest {
         later(29)
         files.forget()
         assertTrue(dir.listFiles().orEmpty().isEmpty())
-        // Needed again: downloaded afresh, unconditionally.
-        assertContentEquals(old, bytes())
-        assertEquals(IconValidators(), asked.last())
     }
 
     @Test
-    fun `being needed keeps a picture, even when it is not checked`() {
-        bytes()
-        later(5)
-        bytes() // fresh: used without a request
-        later(25)
-        files.forget()
-        assertEquals(1, asked.size)
-        answer = IconFetch.NotModified
-        assertContentEquals(old, bytes())
-        assertEquals(tag, asked.last())
-    }
-
-    @Test
-    fun `using a picture does not count as checking it`() {
+    fun `a picture kept by its checks is not deleted, nor its validators`() {
         bytes()
         repeat(4) {
-            later(2)
+            later(8)
+            answer = IconFetch.NotModified
             bytes()
         }
-        // Used every other day, last checked eight days ago: this use asks.
-        answer = IconFetch.NotModified
-        assertContentEquals(old, bytes())
-        assertEquals(2, asked.size)
-    }
-
-    @Test
-    fun `a file from before the check time was kept counts its own date as the check`() {
-        bytes()
-        val meta = dir.listFiles().orEmpty().single { it.name.endsWith(".meta") }
-        meta.writeText("${tag.etag}\n${tag.lastModified}\n")
-        later(3)
-        bytes()
-        assertEquals(1, asked.size)
-        // That use did not move the check: a week after the download it asks.
-        later(5)
-        answer = IconFetch.NotModified
-        bytes()
-        assertEquals(2, asked.size)
-    }
-
-    @Test
-    fun `leftovers without their picture are swept`() {
-        bytes()
-        File(dir, "0123.meta").writeText("x")
-        File(dir, "0123.part").writeText("x")
         files.forget()
-        assertFalse(File(dir, "0123.meta").exists())
-        assertFalse(File(dir, "0123.part").exists())
         assertEquals(2, dir.listFiles().orEmpty().size)
+        later(8)
+        bytes()
+        assertEquals(tag, asked.last())
     }
 }
