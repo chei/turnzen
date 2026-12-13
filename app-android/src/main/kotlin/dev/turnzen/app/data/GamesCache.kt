@@ -139,6 +139,7 @@ internal object GamesCodec {
             put("handle", g.opponent.handle)
             put("displayName", g.opponent.displayName)
             put("rank", g.opponent.rank)
+            g.opponent.iconUrl?.let { put("iconUrl", it) }
             put("myColor", g.myColor.name)
             put("boardSize", g.boardSize)
             put("boardHeight", g.boardHeight)
@@ -181,7 +182,7 @@ internal object GamesCodec {
     ): GameSummary =
         GameSummary(
             id = GameId(server, o.string("id")!!),
-            opponent = Opponent(o.string("handle")!!, o.string("displayName"), o.string("rank")),
+            opponent = Opponent(o.string("handle")!!, o.string("displayName"), o.string("rank"), o.string("iconUrl")),
             myColor = StoneColor.valueOf(o.string("myColor")!!),
             boardSize = o.int("boardSize")!!,
             boardHeight = o.int("boardHeight")!!,

@@ -705,6 +705,7 @@ class BoardViewModel(
         val known =
             held
                 ?.let(games::withListClock)
+                ?.let(games::withListIcon)
                 ?.takeIf { games.listAgrees(preview, it) }
         // A game in scoring opens straight into scoring, marks and all: a board that
         // showed the plain position first and switched to the marks a moment later reads as
