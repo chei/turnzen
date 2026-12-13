@@ -40,10 +40,7 @@ import java.io.File
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.time.Duration.Companion.days
-import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * A player's icon, its shape telling the server ([iconIsSquare]): a square with softened
@@ -191,10 +188,11 @@ private val CORNER = 4.dp
  * lives — a handful of opponents, a few kilobytes each, so there is no eviction — and a failed
  * fetch is remembered there too, until the next start.
  *
- * The downloaded files are also kept in the app's cache directory, so a cold start draws the
- * list with its pictures and without a request per opponent. A file is trusted for [MAX_AGE],
- * after which the picture is fetched again (players do change theirs); if that fails, the
- * old file still serves. Android may empty the directory when storage runs low, which costs
+ * The downloaded files are kept in the app's cache directory ([IconFiles]), so a cold start
+ * draws the list with its pictures and without a request per opponent. After a week a file
+ * is checked with a conditional request rather than downloaded again: players do change
+ * their pictures (a Gravatar keeps its URL when it changes), but most do not, and a 304
+ * carries no picture. Android may empty the directory when storage runs low, which costs
  * nothing but a download.
  *
  * Plain [HttpURLConnection] rather than an image library: one small picture per opponent
@@ -208,8 +206,6 @@ internal object PlayerIcons {
     private const val MAX_BYTES = 512 * 1024
 
     private const val TIMEOUT_MILLIS = 15_000
-
-    private val MAX_AGE = 7.days
 
     private const val DIR = "player-icons"
 
@@ -228,48 +224,50 @@ internal object PlayerIcons {
         url: String,
         cacheDir: File,
     ): ImageBitmap? {
-        val file = File(File(cacheDir, DIR), fileName(url))
-        val age = (System.currentTimeMillis() - file.lastModified()).milliseconds
-        val stored = if (file.isFile) runCatching { file.readBytes() }.getOrNull() else null
-        if (stored != null && age < MAX_AGE) decode(stored)?.let { return it }
-        val fetched = fetch(url)
-        val image = fetched?.let(::decode)
-        if (image != null) store(file, fetched) else return stored?.let(::decode)
+        var image: ImageBitmap? = null
+        // The picture is decoded as it is checked: a file that does not decode is not used.
+        IconFiles(File(cacheDir, DIR), fetch = ::fetch).bytes(url) { bytes ->
+            decode(bytes)?.also { image = it } != null
+        }
         return image
     }
 
-    /** Written beside the target and renamed into place, so a reader never sees half a file. */
-    private fun store(
-        file: File,
-        bytes: ByteArray,
-    ) {
-        runCatching {
-            file.parentFile?.mkdirs()
-            val partial = File(file.parentFile, "${file.name}.part")
-            partial.writeBytes(bytes)
-            if (!partial.renameTo(file)) partial.delete()
-        }
-    }
-
-    /** The URL hashed: it names the file without its characters having to be legal in one. */
-    private fun fileName(url: String): String =
-        MessageDigest
-            .getInstance("SHA-256")
-            .digest(url.toByteArray())
-            .joinToString("") { "%02x".format(it) }
-
-    private fun fetch(url: String): ByteArray? =
+    private fun fetch(
+        url: String,
+        validators: IconValidators,
+    ): IconFetch =
         runCatching {
             val connection = URL(url).openConnection() as HttpURLConnection
             connection.connectTimeout = TIMEOUT_MILLIS
             connection.readTimeout = TIMEOUT_MILLIS
+            validators.etag?.let { connection.setRequestProperty("If-None-Match", it) }
+            validators.lastModified?.let { connection.setRequestProperty("If-Modified-Since", it) }
             try {
-                if (connection.responseCode != HttpURLConnection.HTTP_OK) return@runCatching null
-                connection.inputStream.use(::readSmall)
+                when (connection.responseCode) {
+                    HttpURLConnection.HTTP_NOT_MODIFIED -> {
+                        IconFetch.NotModified
+                    }
+
+                    HttpURLConnection.HTTP_OK -> {
+                        connection.inputStream.use(::readSmall)?.let { bytes ->
+                            IconFetch.Fetched(
+                                bytes,
+                                IconValidators(
+                                    connection.getHeaderField("ETag"),
+                                    connection.getHeaderField("Last-Modified"),
+                                ),
+                            )
+                        } ?: IconFetch.Failed
+                    }
+
+                    else -> {
+                        IconFetch.Failed
+                    }
+                }
             } finally {
                 connection.disconnect()
             }
-        }.getOrNull()
+        }.getOrDefault(IconFetch.Failed)
 
     /** The whole stream, or null once it grows past [MAX_BYTES]. */
     private fun readSmall(input: InputStream): ByteArray? {
