@@ -192,8 +192,8 @@ private val CORNER = 4.dp
  * draws the list with its pictures and without a request per opponent. After a week a file
  * is checked with a conditional request rather than downloaded again: players do change
  * their pictures (a Gravatar keeps its URL when it changes), but most do not, and a 304
- * carries no picture. Android may empty the directory when storage runs low, which costs
- * nothing but a download.
+ * carries no picture. A picture not needed for four weeks is deleted from the directory.
+ * Android may also empty it when storage runs low, which costs nothing but a download.
  *
  * Plain [HttpURLConnection] rather than an image library: one small picture per opponent
  * does not earn a dependency.
@@ -226,11 +226,26 @@ internal object PlayerIcons {
     ): ImageBitmap? {
         var image: ImageBitmap? = null
         // The picture is decoded as it is checked: a file that does not decode is not used.
-        IconFiles(File(cacheDir, DIR), fetch = ::fetch).bytes(url) { bytes ->
+        files(cacheDir).bytes(url) { bytes ->
             decode(bytes)?.also { image = it } != null
         }
         return image
     }
+
+    @Volatile
+    private var files: IconFiles? = null
+
+    /**
+     * The one [IconFiles] of the process. Pictures not needed for weeks are deleted when it is
+     * made, before any is read, so the sweep never races a load.
+     */
+    private fun files(cacheDir: File): IconFiles =
+        files ?: synchronized(this) {
+            files ?: IconFiles(File(cacheDir, DIR), fetch = ::fetch).also {
+                runCatching { it.forget() }
+                files = it
+            }
+        }
 
     private fun fetch(
         url: String,
