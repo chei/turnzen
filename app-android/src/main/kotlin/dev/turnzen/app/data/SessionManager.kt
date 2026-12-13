@@ -81,6 +81,9 @@ class SessionManager(
     /** The current server's web page for a game, for the "open on the web" escape hatch. */
     fun gameUrl(id: GameId): String? = client.gameUrl(id)
 
+    /** A larger version of a player's picture, for showing it on its own; null where there is none. */
+    fun largeIconUrl(iconUrl: String): String? = client.largeIconUrl(iconUrl)
+
     /** The current server's web page for a tournament, for a link on its name. */
     fun tournamentUrl(tournament: TournamentRef): String? = client.tournamentUrl(tournament)
 

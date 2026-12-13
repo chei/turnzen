@@ -199,11 +199,14 @@ private val CORNER = 4.dp
  * does not earn a dependency.
  */
 internal object PlayerIcons {
-    /** Largest edge kept in memory; a list row draws the icon well under this. */
-    private const val MAX_EDGE = 128
+    /** Largest edge kept in memory for an icon; a list row draws it well under this. */
+    const val ICON_EDGE = 128
 
-    /** Anything bigger is not an icon, and is not downloaded. */
-    private const val MAX_BYTES = 512 * 1024
+    /** Largest edge kept for a picture shown on its own ([PlayerPictureDialog]). */
+    const val PICTURE_EDGE = 512
+
+    /** Anything bigger is not a player's picture, and is not downloaded. */
+    private const val MAX_BYTES = 1024 * 1024
 
     private const val TIMEOUT_MILLIS = 15_000
 
@@ -215,19 +218,22 @@ internal object PlayerIcons {
     @OptIn(ExperimentalCoroutinesApi::class)
     fun cached(url: String): ImageBitmap? = icons[url]?.takeIf { it.isCompleted }?.getCompleted()
 
+    /** The picture at [url], decoded at most [maxEdge] px; a URL is always asked for at one size. */
     suspend fun load(
         url: String,
         cacheDir: File,
-    ): ImageBitmap? = icons.computeIfAbsent(url) { scope.async { fromDiskOrNetwork(it, cacheDir) } }.await()
+        maxEdge: Int = ICON_EDGE,
+    ): ImageBitmap? = icons.computeIfAbsent(url) { scope.async { fromDiskOrNetwork(it, cacheDir, maxEdge) } }.await()
 
     private fun fromDiskOrNetwork(
         url: String,
         cacheDir: File,
+        maxEdge: Int,
     ): ImageBitmap? {
         var image: ImageBitmap? = null
         // The picture is decoded as it is checked: a file that does not decode is not used.
         files(cacheDir).bytes(url) { bytes ->
-            decode(bytes)?.also { image = it } != null
+            decode(bytes, maxEdge)?.also { image = it } != null
         }
         return image
     }
@@ -296,11 +302,14 @@ internal object PlayerIcons {
         }
     }
 
-    private fun decode(bytes: ByteArray): ImageBitmap? {
+    private fun decode(
+        bytes: ByteArray,
+        maxEdge: Int,
+    ): ImageBitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_EDGE) sample *= 2
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxEdge) sample *= 2
         val options = BitmapFactory.Options().apply { inSampleSize = sample }
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
     }

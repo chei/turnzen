@@ -617,6 +617,7 @@ fun BoardScreen(
             tournamentUrl = viewModel.tournamentUrl,
             showPlayerIcons = showPlayerIcons,
             ownIconUrl = viewModel.ownIconUrl,
+            largeIconUrl = viewModel::largeIconUrl,
             // The sheet closes first: both actions ask for confirmation, and a dialog behind
             // a sheet is unreachable.
             onPass = {

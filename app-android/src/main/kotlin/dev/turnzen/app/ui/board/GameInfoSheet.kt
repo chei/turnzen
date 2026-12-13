@@ -30,6 +30,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -46,6 +50,7 @@ import dev.turnzen.app.R
 import dev.turnzen.app.ui.common.Formatting
 import dev.turnzen.app.ui.common.Hairline
 import dev.turnzen.app.ui.common.PlayerIcon
+import dev.turnzen.app.ui.common.PlayerPictureDialog
 import dev.turnzen.app.ui.common.RemainingTimeLabel
 import dev.turnzen.app.ui.common.ServerDot
 import dev.turnzen.app.ui.common.outcomeDetail
@@ -85,6 +90,8 @@ fun GameInfoSheet(
     showPlayerIcons: Boolean,
     /** The user's own picture; the opponent's comes with the game. */
     ownIconUrl: String?,
+    /** The large version of an icon, where the server has one: the opponent's then opens on a tap. */
+    largeIconUrl: (String) -> String?,
     onPass: () -> Unit,
     onResign: () -> Unit,
     onOpenWeb: (String) -> Unit,
@@ -150,7 +157,7 @@ fun GameInfoSheet(
                     color = StoneColor.BLACK,
                     player = info?.black,
                     fallbackName = nameFor(state, StoneColor.BLACK),
-                    icon = iconFor(summary, StoneColor.BLACK, ownIconUrl).takeIf { showPlayerIcons },
+                    icon = iconFor(summary, StoneColor.BLACK, ownIconUrl, largeIconUrl).takeIf { showPlayerIcons },
                     isYou = summary.myColor == StoneColor.BLACK,
                     isToMove = toMove == StoneColor.BLACK,
                     isFinished = state.isFinished,
@@ -160,7 +167,7 @@ fun GameInfoSheet(
                     color = StoneColor.WHITE,
                     player = info?.white,
                     fallbackName = nameFor(state, StoneColor.WHITE),
-                    icon = iconFor(summary, StoneColor.WHITE, ownIconUrl).takeIf { showPlayerIcons },
+                    icon = iconFor(summary, StoneColor.WHITE, ownIconUrl, largeIconUrl).takeIf { showPlayerIcons },
                     isYou = summary.myColor == StoneColor.WHITE,
                     isToMove = toMove == StoneColor.WHITE,
                     isFinished = state.isFinished,
@@ -237,13 +244,22 @@ private fun resultLine(result: GameResult?): String {
 private class LineIcon(
     val url: String?,
     val server: ServerId,
+    /** The picture shown large on a tap; only the opponent's, and only where there is one. */
+    val large: String? = null,
 )
 
 private fun iconFor(
     summary: GameSummary,
     color: StoneColor,
     ownIconUrl: String?,
-): LineIcon = LineIcon(if (summary.myColor == color) ownIconUrl else summary.opponent.iconUrl, summary.id.server)
+    largeIconUrl: (String) -> String?,
+): LineIcon =
+    if (summary.myColor == color) {
+        LineIcon(ownIconUrl, summary.id.server)
+    } else {
+        val url = summary.opponent.iconUrl
+        LineIcon(url, summary.id.server, url?.let(largeIconUrl))
+    }
 
 /** The handle to show for a side when the server sent no game info (an offline reopen). */
 private fun nameFor(
@@ -294,7 +310,18 @@ private fun PlayerLine(
         // The stone first: which colour the line is about is what the sheet is ordered by.
         StoneOnBoard(color, 22.dp, Modifier.padding(end = 12.dp))
         icon?.let {
-            PlayerIcon(it.url, name, it.server, size = 36.dp, Modifier.padding(end = 12.dp))
+            var showPicture by remember { mutableStateOf(false) }
+            val large = it.large
+            val tap =
+                if (large != null) {
+                    Modifier.clickable(onClickLabel = stringResource(R.string.info_show_picture)) { showPicture = true }
+                } else {
+                    Modifier
+                }
+            PlayerIcon(it.url, name, it.server, size = 36.dp, Modifier.padding(end = 12.dp).then(tap))
+            if (showPicture && large != null) {
+                PlayerPictureDialog(large, it.url, name) { showPicture = false }
+            }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             // "you" on the name's own line rather than a line of its own: as the only detail

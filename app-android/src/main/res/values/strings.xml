@@ -118,6 +118,7 @@
     <!-- Under the sheet's title: "Online Go Server · game 7000001". -->
     <string name="info_server_game">%1$s · game %2$s</string>
     <string name="info_open">Show game info</string>
+    <string name="info_show_picture">Show picture</string>
     <string name="info_black">Black</string>
     <string name="info_white">White</string>
     <string name="info_you">you</string>
