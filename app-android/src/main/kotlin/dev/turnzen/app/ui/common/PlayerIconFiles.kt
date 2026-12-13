@@ -32,17 +32,17 @@ internal sealed interface IconFetch {
 
 /**
  * The downloaded pictures in the app's cache directory, one file per URL (named by its hash),
- * with a small `.meta` file beside it: the server's validators and when the picture was last
- * checked.
+ * with the server's validators in a small file beside it.
  *
- * A picture checked within [checkAfter] is used without asking. An older one is not thrown
- * away: the server is asked whether the picture changed (`If-None-Match` /
- * `If-Modified-Since`), and a 304 answer keeps the file for another [checkAfter] at the cost
- * of a request with no body. Only a changed picture, or a server that sends no validators,
- * is downloaded again. If the request fails, the old file still serves.
+ * A file younger than [checkAfter] is used without asking. An older one is not thrown away:
+ * the server is asked whether the picture changed (`If-None-Match` / `If-Modified-Since`),
+ * and a 304 answer keeps the file for another [checkAfter] at the cost of a request with no
+ * body. Only a changed picture, or a server that sends no validators, is downloaded again.
+ * If the request fails, the old file still serves.
  *
- * The picture file's own date is when it was last needed, and [forget] deletes those not
- * needed for [forgetAfter]: an opponent from a game long finished does not keep a file.
+ * A file's date is its last download or check, and a picture in use is checked at least
+ * every [checkAfter]; so one older than [forgetAfter] has not been needed for weeks, and
+ * [forget] deletes it.
  *
  * Pure JVM (files only, the request passed in), so it is tested without a device.
  */
@@ -60,45 +60,14 @@ internal class IconFiles(
     ): ByteArray? {
         val file = File(dir, fileName(url))
         val stored = if (file.isFile) runCatching { file.readBytes() }.getOrNull()?.takeIf(usable) else null
-        if (stored == null) return fetched(file, url, usable, null, IconValidators())
-        val meta = readMeta(file)
-        // The picture's date now becomes when it was needed: a check time read from it is kept first.
-        if (meta.fromPictureDate) writeMeta(file, meta.validators, meta.checkedAt)
-        file.setLastModified(now())
-        if ((now() - meta.checkedAt).milliseconds < checkAfter) return stored
-        return fetched(file, url, usable, stored, meta.validators)
-    }
-
-    /**
-     * Deletes the pictures not needed for [forgetAfter], with what lies beside them, and any
-     * `.meta` or `.part` left without its picture. Run before the first [bytes] of a process.
-     */
-    fun forget() {
-        val files = dir.listFiles() ?: return
-        val stale = now() - forgetAfter.inWholeMilliseconds
-        val pictures = files.filter { "." !in it.name }
-        for (picture in pictures) {
-            if (picture.lastModified() < stale) {
-                picture.delete()
-                metaFile(picture).delete()
-            }
-        }
-        for (file in files) {
-            val picture = File(dir, file.name.substringBefore('.'))
-            if ("." in file.name && !picture.isFile) file.delete()
-        }
-    }
-
-    private fun fetched(
-        file: File,
-        url: String,
-        usable: (ByteArray) -> Boolean,
-        stored: ByteArray?,
-        validators: IconValidators,
-    ): ByteArray? =
-        when (val answer = fetch(url, validators)) {
+        if (stored != null && (now() - file.lastModified()).milliseconds < checkAfter) return stored
+        val validators = if (stored != null) readValidators(file) else IconValidators()
+        return when (val answer = fetch(url, validators)) {
             IconFetch.NotModified -> {
-                if (stored != null) writeMeta(file, validators)
+                if (stored != null) {
+                    file.setLastModified(now())
+                    metaFile(file).setLastModified(now()) // so [forget] keeps it with the picture
+                }
                 stored
             }
 
@@ -115,39 +84,22 @@ internal class IconFiles(
                 stored
             }
         }
+    }
+
+    /** Deletes the pictures older than [forgetAfter], and whatever lies beside them. */
+    fun forget() {
+        val stale = now() - forgetAfter.inWholeMilliseconds
+        dir.listFiles()?.filter { it.lastModified() < stale }?.forEach { it.delete() }
+    }
 
     private fun metaFile(file: File) = File(file.parentFile, "${file.name}.meta")
 
-    private class Meta(
-        val validators: IconValidators,
-        val checkedAt: Long,
-        val fromPictureDate: Boolean,
-    )
-
-    /**
-     * Three lines: the ETag, Last-Modified (empty for one the server did not send) and when
-     * the picture was last checked, in epoch milliseconds. A file from before the third line
-     * was kept, or none at all, counts the picture's own date as the check, as it then was.
-     */
-    private fun readMeta(file: File): Meta {
-        val lines = runCatching { metaFile(file).readLines() }.getOrDefault(emptyList())
-        val checkedAt = lines.getOrNull(2)?.toLongOrNull()
-        return Meta(
-            IconValidators(lines.getOrNull(0)?.ifEmpty { null }, lines.getOrNull(1)?.ifEmpty { null }),
-            checkedAt ?: file.lastModified(),
-            fromPictureDate = checkedAt == null,
-        )
-    }
-
-    private fun writeMeta(
-        file: File,
-        validators: IconValidators,
-        checkedAt: Long = now(),
-    ) {
+    /** Two lines, the ETag then Last-Modified, an empty line for one the server did not send. */
+    private fun readValidators(file: File): IconValidators =
         runCatching {
-            metaFile(file).writeText("${validators.etag.orEmpty()}\n${validators.lastModified.orEmpty()}\n$checkedAt\n")
-        }
-    }
+            val lines = metaFile(file).readLines()
+            IconValidators(lines.getOrNull(0)?.ifEmpty { null }, lines.getOrNull(1)?.ifEmpty { null })
+        }.getOrDefault(IconValidators())
 
     /**
      * The picture is written beside the target and renamed into place, so a reader never sees
@@ -168,7 +120,12 @@ internal class IconFiles(
                 return
             }
             file.setLastModified(now())
-            writeMeta(file, validators)
+            val meta = metaFile(file)
+            if (validators.isEmpty) {
+                meta.delete()
+            } else {
+                meta.writeText("${validators.etag.orEmpty()}\n${validators.lastModified.orEmpty()}\n")
+            }
         }
     }
 
