@@ -11,9 +11,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,11 +64,16 @@ fun PlayerIcon(
     modifier: Modifier = Modifier,
 ) {
     val cacheDir = LocalContext.current.cacheDir
-    // Starts from the cache, so a row scrolled back into view does not start out empty.
-    val image by produceState(url?.let(PlayerIcons::cached)?.let(Picture::Loaded) ?: Picture.Loading, url) {
-        if (value is Picture.Loading) {
-            value =
-                url?.let { PlayerIcons.load(it, cacheDir) }?.let(Picture::Loaded) ?: Picture.None
+    // Starts from the cache, so a row scrolled back into view does not start out empty. The
+    // state is remembered per URL: produceState keeps its state across a key change and
+    // restarts only the loader, so the board moving on to the next game kept drawing the
+    // previous opponent's picture beside the new name.
+    var image by remember(url) {
+        mutableStateOf(url?.let(PlayerIcons::cached)?.let(Picture::Loaded) ?: Picture.Loading)
+    }
+    LaunchedEffect(url) {
+        if (image is Picture.Loading) {
+            image = url?.let { PlayerIcons.load(it, cacheDir) }?.let(Picture::Loaded) ?: Picture.None
         }
     }
     val tint = remember(server, name) { PlayerColors.of(playerColorKey(server, name)) }
