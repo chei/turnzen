@@ -6,8 +6,10 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,7 +24,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -31,12 +36,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
@@ -50,9 +59,10 @@ import dev.turnzen.app.R
 import dev.turnzen.app.ui.common.Formatting
 import dev.turnzen.app.ui.common.Hairline
 import dev.turnzen.app.ui.common.PlayerIcon
-import dev.turnzen.app.ui.common.PlayerPictureDialog
+import dev.turnzen.app.ui.common.PlayerPicturePopup
 import dev.turnzen.app.ui.common.RemainingTimeLabel
 import dev.turnzen.app.ui.common.ServerDot
+import dev.turnzen.app.ui.common.iconIsSquare
 import dev.turnzen.app.ui.common.outcomeDetail
 import dev.turnzen.app.ui.theme.colors
 import dev.turnzen.game.GameResult
@@ -303,24 +313,41 @@ private fun PlayerLine(
             }
         }.joinToString(" · ")
 
+    var showPicture by remember { mutableStateOf(false) }
+    var bottom by remember { mutableFloatStateOf(0f) }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 8.dp),
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .onGloballyPositioned { bottom = it.boundsInWindow().bottom }
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // The stone first: which colour the line is about is what the sheet is ordered by.
         StoneOnBoard(color, 22.dp, Modifier.padding(end = 12.dp))
         icon?.let {
-            var showPicture by remember { mutableStateOf(false) }
             val large = it.large
-            val tap =
-                if (large != null) {
-                    Modifier.clickable(onClickLabel = stringResource(R.string.info_show_picture)) { showPicture = true }
-                } else {
+            if (large == null) {
+                PlayerIcon(it.url, name, it.server, size = 36.dp, Modifier.padding(end = 12.dp))
+            } else {
+                // A picture that opens large wears a ring in the accent colour: the mark that it
+                // can be tapped. The icon shrinks inside it, so the names still line up.
+                val ring = if (iconIsSquare(it.server)) RoundedCornerShape(6.dp) else CircleShape
+                Box(
                     Modifier
+                        .padding(end = 12.dp)
+                        .size(36.dp)
+                        .clip(ring)
+                        .border(1.5.dp, colors.accent, ring)
+                        .clickable(onClickLabel = stringResource(R.string.info_show_picture)) { showPicture = true }
+                        .padding(3.5.dp),
+                ) {
+                    PlayerIcon(it.url, name, it.server, size = 29.dp)
                 }
-            PlayerIcon(it.url, name, it.server, size = 36.dp, Modifier.padding(end = 12.dp).then(tap))
-            if (showPicture && large != null) {
-                PlayerPictureDialog(large, it.url, name) { showPicture = false }
+                // Declared in the line, so the line is what it opens under.
+                if (showPicture) {
+                    PlayerPicturePopup(large, it.url, bottom) { showPicture = false }
+                }
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

@@ -804,7 +804,9 @@ come from and why.
   larger version (`largeIconUrl` on the client; OGS: an upload's 512 px size on
   `user-uploads.online-go.com/<hash>-512.png`, the size list read from OGS's web client,
   or a Gravatar at `s=512`). Not otherwise: a generated letter, DGS, or an icon URL whose
-  form is not recognised stays a plain icon. December 2026.
+  form is not recognised stays a plain icon. It opens on a card under the opponent's line,
+  always under it so the name stays readable, and smaller where there is less room; an
+  icon that opens wears an accent ring (see DESIGN.md). December 2026.
 - Notifications about one game — the your-move notification when it names a single game,
   and each low-time alert — as the large icon. A your-move summary of several games has
   none: it has no one opponent to show.

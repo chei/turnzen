@@ -205,9 +205,15 @@ Use tabular figures for time and move counts so columns don't jitter.
   picture it showed as a coloured hairline at the rounded edge.
   Decorative: TalkBack reads the name, not the picture.
   In the game info the opponent's picture opens large on a tap, where the server has a
-  larger version (OGS: 512 px): a square with 8dp corners, up to 360dp wide, the name in
-  white under it on the dialog's dimmed backdrop. The small icon stands in, enlarged, until
-  the large one arrives. A tap anywhere or back closes it; it has no buttons.
+  larger version (OGS: 512 px). Such an icon wears a 1.5dp ring in `accent` (6dp corners;
+  the icon shrinks to 29dp inside it so the names still line up): the mark that it can be
+  tapped. Only the icon is a target, not the line. The picture opens on a card right under
+  the opponent's line, centred across the screen, always under it (never flipped above),
+  so the name stays readable just above: the card is `surface` with a 1dp `line` border,
+  12dp corners, 8dp shadow and a 12dp margin round the picture; the picture (6dp corners,
+  up to 336dp) has a 1dp inner line of `ink` at 12%, which marks its edge where its own
+  background is the card's colour. With little room below, the picture is smaller (not
+  under 120dp). Nothing is dimmed; a tap anywhere or back closes it; no buttons.
 - **The title line never wraps.** A long outcome on the right ("Won by resignation") leaves
   the name little room; the handle is ellipsised and the rank kept, rather than the name
   breaking onto a second line and pushing the details out of the row.
