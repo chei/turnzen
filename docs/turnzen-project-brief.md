@@ -850,8 +850,10 @@ come from and why.
   in a `.meta` file), because players change their pictures and a Gravatar keeps its URL
   when they do; a 304 keeps the file another week without downloading it (December 2026,
   before that it was downloaded again each week). A server that sends no validators gets a
-  full download. A failed check keeps using the old file; Android may clear the directory,
-  which costs only a download.
+  full download. A failed check keeps using the old file. The picture file's own date is
+  when it was last needed (the check time is in the `.meta`), and once per process, before
+  the first picture is read, the files not needed for four weeks are deleted (December
+  2026). Android may also clear the directory, which costs only a download.
 - A notification waits at most 5 s for a picture, then carries the generated icon.
 - **Privacy**: these are the only requests the app makes to hosts other than the two
   servers (Gravatar, OGS's image host). They carry nothing about the user beyond what any
