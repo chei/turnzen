@@ -32,13 +32,13 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,12 +48,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalUriHandler
@@ -164,6 +165,8 @@ fun GamesScreen(
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         val accent = colors.accent
         val line = colors.line
+        val surface = colors.surface
+        val glint = rememberRefreshGlint(state.checkingFor(shownTab))
         if (!wide) {
             Row(
                 Modifier.fillMaxWidth().height(56.dp).padding(start = 20.dp, end = 8.dp),
@@ -206,11 +209,29 @@ fun GamesScreen(
                                 .coerceIn(0f, (GamesTab.entries.size - 1).toFloat())
                         val tabWidth = size.width / GamesTab.entries.size
                         val thickness = TAB_UNDERLINE.dp.toPx()
-                        drawRect(
-                            accent,
-                            topLeft = Offset(position * tabWidth, size.height - thickness),
-                            size = Size(tabWidth, thickness),
-                        )
+                        val left = position * tabWidth
+                        val top = size.height - thickness
+                        drawRect(accent, topLeft = Offset(left, top), size = Size(tabWidth, thickness))
+                        // A background refresh: a soft paler patch runs along this same
+                        // underline, inside it and nowhere else, so the selected tab stays
+                        // marked and nothing takes any room.
+                        val strength = glint.alpha.value
+                        if (strength > 0f) {
+                            val width = tabWidth * REFRESH_GLINT_WIDTH
+                            val x = left - width + glint.phase.value * (tabWidth + width)
+                            clipRect(left, top, left + tabWidth, size.height) {
+                                drawRect(
+                                    Brush.horizontalGradient(
+                                        listOf(Color.Transparent, surface, Color.Transparent),
+                                        startX = x,
+                                        endX = x + width,
+                                    ),
+                                    topLeft = Offset(x, top),
+                                    size = Size(width, thickness),
+                                    alpha = strength * REFRESH_GLINT_STRENGTH,
+                                )
+                            }
+                        }
                     },
             ) {
                 GamesTab(
@@ -260,53 +281,60 @@ fun GamesScreen(
                     pendingAnswers = pendingAnswers,
                 )
             }
-            // A thin line under the tabs while a background refresh is out, so the list moving a
-            // moment after it is shown is expected rather than a surprise. Drawn over the top
-            // edge of the list rather than given a place of its own: it takes no room, so the
-            // line coming and going never moves the list.
-            RefreshLine(state.checkingFor(shownTab), Modifier.align(Alignment.TopCenter))
         }
     }
 }
 
+/** Where the refresh glint is: how strongly it shows, and how far along the underline it is. */
+private class RefreshGlint(
+    val alpha: State<Float>,
+    val phase: State<Float>,
+)
+
 /**
- * The background refresh's line. Held back for [REFRESH_LINE_DELAY_MILLIS], so an answer that
- * comes at once shows nothing; once up, kept for [REFRESH_LINE_MIN_MILLIS], so it never
- * blinks. It fades rather than pops, and its track is the page, so only the moving part shows.
+ * The background refresh, shown on the selected tab's underline, so the list moving a moment
+ * after it is shown is expected rather than a surprise. Held back for
+ * [REFRESH_GLINT_DELAY_MILLIS], so an answer that comes at once shows nothing; once up, kept
+ * for [REFRESH_GLINT_MIN_MILLIS], so it never blinks. It fades in and out rather than pops.
+ * The values are read while drawing, so the sweep redraws the underline rather than
+ * recomposing the tabs.
  */
 @Composable
-private fun RefreshLine(
-    busy: Boolean,
-    modifier: Modifier = Modifier,
-) {
+private fun rememberRefreshGlint(busy: Boolean): RefreshGlint {
     var shownAt by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(busy) {
         val at = shownAt
         if (busy) {
             if (at == null) {
-                delay(REFRESH_LINE_DELAY_MILLIS)
+                delay(REFRESH_GLINT_DELAY_MILLIS)
                 shownAt = SystemClock.uptimeMillis()
             }
         } else if (at != null) {
-            delay((at + REFRESH_LINE_MIN_MILLIS - SystemClock.uptimeMillis()).coerceAtLeast(0))
+            delay((at + REFRESH_GLINT_MIN_MILLIS - SystemClock.uptimeMillis()).coerceAtLeast(0))
             shownAt = null
         }
     }
-    val alpha by animateFloatAsState(
-        targetValue = if (shownAt != null) 1f else 0f,
-        animationSpec = tween(REFRESH_LINE_FADE_MILLIS),
-        label = "refresh line",
-    )
-    Box(modifier.fillMaxWidth().height(REFRESH_LINE_HEIGHT.dp)) {
-        if (alpha > 0f) {
-            LinearProgressIndicator(
-                modifier = Modifier.fillMaxSize().alpha(alpha),
-                color = colors.accent,
-                trackColor = Color.Transparent,
-                gapSize = 0.dp,
-            )
+    val alpha =
+        animateFloatAsState(
+            targetValue = if (shownAt != null) 1f else 0f,
+            animationSpec = tween(REFRESH_GLINT_FADE_MILLIS),
+            label = "refresh glint",
+        )
+    val phase = remember { Animatable(0f) }
+    // Sweeps only while shown, so an idle screen draws no frames. It finishes the sweep it is
+    // on while fading out, rather than freezing in place.
+    val running = shownAt != null
+    LaunchedEffect(running) {
+        if (running) {
+            while (true) {
+                phase.snapTo(0f)
+                phase.animateTo(1f, tween(REFRESH_GLINT_SWEEP_MILLIS, easing = LinearEasing))
+            }
+        } else if (phase.value > 0f) {
+            phase.animateTo(1f, tween(((1f - phase.value) * REFRESH_GLINT_SWEEP_MILLIS).toInt(), easing = LinearEasing))
         }
     }
+    return remember { RefreshGlint(alpha, phase.asState()) }
 }
 
 /** One tab's list: a page of the pager on the games screen. */
@@ -602,11 +630,17 @@ private const val MIN_COLUMN_WIDTH = 340
 /** The line under the tabs, in dp: grey across all three, accent under the selected one. */
 private const val TAB_UNDERLINE = 2
 
-/** The background refresh's line under the tabs: its height, and how it comes and goes. */
-private const val REFRESH_LINE_HEIGHT = 2
-private const val REFRESH_LINE_DELAY_MILLIS = 300L
-private const val REFRESH_LINE_MIN_MILLIS = 500L
-private const val REFRESH_LINE_FADE_MILLIS = 150
+/**
+ * The background refresh's glint on the selected tab's underline: how it comes and goes, how
+ * long one pass takes, its width as a share of the tab, and how pale it makes the line (1 would
+ * let the surface right through at its middle).
+ */
+private const val REFRESH_GLINT_DELAY_MILLIS = 300L
+private const val REFRESH_GLINT_MIN_MILLIS = 500L
+private const val REFRESH_GLINT_FADE_MILLIS = 150
+private const val REFRESH_GLINT_SWEEP_MILLIS = 1400
+private const val REFRESH_GLINT_WIDTH = 0.4f
+private const val REFRESH_GLINT_STRENGTH = 0.6f
 
 /** The opponent's picture: two lines of text tall, so the row keeps its height. */
 private const val ICON_SIZE = 36

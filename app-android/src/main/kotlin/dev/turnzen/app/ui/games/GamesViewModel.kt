@@ -57,7 +57,7 @@ data class GamesUiState(
     val refreshing: Boolean = false,
     /**
      * The refresh nobody asked for, the one on showing the list, is on its way: the rows may
-     * still change. Shown as a thin line under the tabs; a pull-to-refresh has its own
+     * still change. Shown as a glint running along the selected tab's underline; a pull-to-refresh has its own
      * spinner and is [refreshing] instead.
      */
     val checking: Boolean = false,
